@@ -6,10 +6,12 @@ Thank you for adopting **`EricksonLopez.Caching`**! We provide support through t
 
 ## 1. Official Documentation & Architecture
 
-Before raising an issue, please check the architectural documentation:
-- **[Sequential Reading Roadmap](docs/README.md)**: Architectural justification, multi-tier topology, and design principles.
-- **[Architecture Decision Records (ADRs)](docs/adr/README.md)**: Rationale behind stampede protection, Result pattern, Native AOT invariants, and backplane boundaries.
-- **[Framework Testing Roadmap](docs/testing-roadmap.md)**: Test coverage, Stryker mutation scores, and fitness function audit.
+Before raising an issue, please check the official portal and architectural documentation:
+- **[Official Library Landing](https://ericksonlopez.dev/libraries/caching/)**, **[Conceptual Docs](https://ericksonlopez.dev/docs/caching/)**, and **[API Reference](https://ericksonlopez.dev/api-reference/caching/)**
+- **[Quickstart Guide](docs/quickstart.md)** & **[Getting Started](docs/getting-started.md)**
+- **[Architecture Guide](docs/architecture.md)** & **[CI/CD & Quality Gates](docs/cicd.md)**
+- **[Troubleshooting](docs/troubleshooting.md)** & **[FAQ](docs/faq.md)**
+- **[Sequential Reading Guide](docs/readme.md)** & **[Architecture Decision Records (ADRs)](docs/adr/readme.md)**
 
 ---
 

@@ -95,7 +95,7 @@ public sealed class CacheInvalidatorTests
     }
 
     [Fact]
-    public async Task InvalidateByPrefixesAsync_SkipsWhitespaceAndEvaluatesAllPrefixes()
+    public async Task InvalidateByPrefixesAsync_WithWhitespaceEntries_SkipsWhitespaceAndEvaluatesAllPrefixes()
     {
         _taggedProvider.RemoveByPrefixAsync("prefixA:", Arg.Any<CancellationToken>())
             .Returns(Result<bool>.Success(true));
@@ -195,7 +195,7 @@ public sealed class CacheInvalidatorTests
     }
 
     [Fact]
-    public async Task InvalidateByTagsAsync_SkipsWhitespaceAndRemovesAllTags()
+    public async Task InvalidateByTagsAsync_WithWhitespaceEntries_SkipsWhitespaceAndRemovesAllTags()
     {
         _taggedProvider.RemoveByTagAsync("tag1", Arg.Any<CancellationToken>())
             .Returns(Result<bool>.Success(true));

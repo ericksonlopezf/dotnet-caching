@@ -118,7 +118,7 @@ public sealed class MemoryCacheProviderAdvancedTests
     }
 
     [Fact]
-    public async Task ExpireAsync_AdjustsAbsoluteExpirationSuccessfully()
+    public async Task ExpireAsync_WhenEntryExists_AdjustsAbsoluteExpirationSuccessfully()
     {
         var fakeTime = new FakeTimeProvider();
         using var provider = new MemoryCacheProvider(fakeTime);
@@ -157,7 +157,7 @@ public sealed class MemoryCacheProviderAdvancedTests
     }
 
     [Fact]
-    public async Task RefreshAsync_ExtendsSlidingExpirationWindow()
+    public async Task RefreshAsync_WhenSlidingEntryExists_ExtendsSlidingExpirationWindow()
     {
         var fakeTime = new FakeTimeProvider();
         using var provider = new MemoryCacheProvider(fakeTime);

@@ -8,10 +8,22 @@ internal sealed class MemoryCacheEntry
 {
     public object? Value { get; }
     public DateTimeOffset CreatedAt { get; }
-    public DateTimeOffset? AbsoluteExpiration { get; internal set; }
-    public TimeSpan? SlidingExpiration { get; internal set; }
+    public TimeSpan? SlidingExpiration { get; }
     public TimeSpan? FailSafeMaxStale { get; }
+    private long _absoluteExpirationTicks;
     private long _lastAccessedAtTicks;
+
+    public DateTimeOffset? AbsoluteExpiration
+    {
+        get
+        {
+            var ticks = Interlocked.Read(ref _absoluteExpirationTicks);
+            return ticks == 0 ? null : new DateTimeOffset(ticks, TimeSpan.Zero);
+        }
+        internal set => Interlocked.Exchange(ref _absoluteExpirationTicks, value?.UtcTicks ?? 0);
+    }
+
+    public long LastAccessedAtTicks => Interlocked.Read(ref _lastAccessedAtTicks);
 
     public DateTimeOffset LastAccessedAt
     {
@@ -28,7 +40,7 @@ internal sealed class MemoryCacheEntry
     {
         Value = value;
         CreatedAt = createdAt;
-        AbsoluteExpiration = absoluteExpiration;
+        _absoluteExpirationTicks = absoluteExpiration?.UtcTicks ?? 0;
         SlidingExpiration = slidingExpiration;
         FailSafeMaxStale = failSafeMaxStale;
         _lastAccessedAtTicks = createdAt.UtcTicks;
@@ -36,7 +48,8 @@ internal sealed class MemoryCacheEntry
 
     public bool IsExpired(DateTimeOffset now)
     {
-        if (AbsoluteExpiration.HasValue && now >= AbsoluteExpiration.Value)
+        var absoluteTicks = Interlocked.Read(ref _absoluteExpirationTicks);
+        if (absoluteTicks != 0 && now.UtcTicks >= absoluteTicks)
         {
             return true;
         }
@@ -56,15 +69,16 @@ internal sealed class MemoryCacheEntry
             return false;
         }
 
+        var absoluteExpiration = AbsoluteExpiration;
         DateTimeOffset expirationBase;
-        if (AbsoluteExpiration.HasValue && SlidingExpiration.HasValue)
+        if (absoluteExpiration.HasValue && SlidingExpiration.HasValue)
         {
             var slidingExp = LastAccessedAt + SlidingExpiration.Value;
-            expirationBase = AbsoluteExpiration.Value < slidingExp ? AbsoluteExpiration.Value : slidingExp;
+            expirationBase = absoluteExpiration.Value < slidingExp ? absoluteExpiration.Value : slidingExp;
         }
-        else if (AbsoluteExpiration.HasValue)
+        else if (absoluteExpiration.HasValue)
         {
-            expirationBase = AbsoluteExpiration.Value;
+            expirationBase = absoluteExpiration.Value;
         }
         else if (SlidingExpiration.HasValue)
         {

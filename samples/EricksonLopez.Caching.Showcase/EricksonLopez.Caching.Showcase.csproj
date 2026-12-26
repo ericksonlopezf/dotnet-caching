@@ -3,19 +3,14 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks></TargetFrameworks>
     <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>EricksonLopez.Caching.Showcase</RootNamespace>
+    <AssemblyName>EricksonLopez.Caching.Showcase</AssemblyName>
     <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <!--
-      Showcase-specific suppressions:
-      CA1861 - inline array literals are acceptable in a pedagogical sample
-      CA1859 - interface casting is intentional (demonstrates API surface contracts)
-      CA1822 - FakeConnectionMultiplexer implements an interface; static not applicable
-      IL2026/IL3050 - Base64CacheSerializer uses reflection JSON in a non-AOT sample project
-    -->
-    <NoWarn>$(NoWarn);CA1861;CA1859;CA1822;IL2026;IL3050</NoWarn>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CA1707;IDE1006;CA1848;CA2007;CA1861;CA1859;CA1852;CA1031;CA1303;CA1812</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

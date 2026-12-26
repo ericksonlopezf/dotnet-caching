@@ -37,7 +37,7 @@ public sealed class MemoryCacheProviderTests
     }
 
     [Fact]
-    public async Task AbsoluteExpiration_ExpiresAfterTtl()
+    public async Task GetAsync_AfterAbsoluteTtlElapsed_ReturnsMiss()
     {
         var provider = new MemoryCacheProvider(_timeProvider);
 
@@ -55,7 +55,7 @@ public sealed class MemoryCacheProviderTests
     }
 
     [Fact]
-    public async Task SlidingExpiration_RefreshesOnAccess()
+    public async Task GetAsync_WithSlidingExpiration_RefreshesOnAccess()
     {
         var provider = new MemoryCacheProvider(_timeProvider);
 
@@ -102,7 +102,7 @@ public sealed class MemoryCacheProviderTests
     }
 
     [Fact]
-    public async Task RemoveByPrefixAsync_RemovesAllMatchingKeys()
+    public async Task RemoveByPrefixAsync_WithMatchingKeys_RemovesAllMatchingKeys()
     {
         var provider = new MemoryCacheProvider(_timeProvider);
 
@@ -220,7 +220,7 @@ public sealed class MemoryCacheProviderTests
     }
 
     [Fact]
-    public async Task DefaultConstructor_UsesSystemTimeProvider()
+    public async Task Constructor_WhenTimeProviderOmitted_UsesSystemTimeProvider()
     {
         var provider = new MemoryCacheProvider();
 
@@ -454,7 +454,7 @@ public sealed class MemoryCacheProviderTests
     }
 
     [Fact]
-    public async Task RemoveByTagsAsync_SkipsWhitespaceTags()
+    public async Task RemoveByTagsAsync_WithWhitespaceEntries_SkipsWhitespaceTags()
     {
         var provider = new MemoryCacheProvider(_timeProvider);
 
@@ -518,7 +518,7 @@ public sealed class MemoryCacheProviderTests
     }
 
     [Fact]
-    public async Task RemoveExpiredEntries_ActivelyEvictsExpiredItemsFromDictionary()
+    public async Task RemoveExpiredEntries_WhenEntriesExpired_ActivelyEvictsExpiredItems()
     {
         // Arrange
         var provider = new MemoryCacheProvider(_timeProvider);

@@ -11,27 +11,56 @@ using Microsoft.Extensions.Options;
 namespace EricksonLopez.Caching;
 
 /// <summary>
-/// High-throughput, thread-safe in-memory cache provider with stampede protection,
-/// tag-based eviction, fail-safe stale tolerance, LRU compaction, active background cleanup, and prefix invalidation.
+/// Provides a thread-safe in-memory cache provider with stampede protection, tag-based eviction,
+/// fail-safe stale tolerance, LRU compaction, optional background cleanup, and prefix invalidation.
 /// </summary>
+/// <remarks>
+/// Operations throw <see cref="ObjectDisposedException"/> after <see cref="Dispose"/> has been called.
+/// </remarks>
 public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
 {
     private const string ProviderName = "memory";
+    private const int StripeMask = 63;
 
     private readonly ConcurrentDictionary<string, MemoryCacheEntry> _entries = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, LockHolder> _locks = new(StringComparer.Ordinal);
+    private readonly Lock _locksSync = new();
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _tagKeys = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, List<string>> _keyTags = new(StringComparer.Ordinal);
+    private readonly Lock[] _keyStripes = CreateStripes();
     private readonly TimeProvider _timeProvider;
     private readonly MemoryCacheOptions _options;
     private readonly ITimer? _cleanupTimer;
+    private int _isCompacting;
+    private int _disposed;
 
     private sealed class LockHolder : IDisposable
     {
         public readonly SemaphoreSlim Semaphore = new(1, 1);
         public int RefCount = 1;
+        public int ActiveWaiters = 1;
+        public CancellationTokenSource? FlightCts;
+
+        public void OnCallerCanceled()
+        {
+            if (Interlocked.Decrement(ref ActiveWaiters) == 0)
+            {
+                Volatile.Read(ref FlightCts)?.Cancel();
+            }
+        }
 
         public void Dispose() => Semaphore.Dispose();
+    }
+
+    private static Lock[] CreateStripes()
+    {
+        var stripes = new Lock[StripeMask + 1];
+        for (var i = 0; i < stripes.Length; i++)
+        {
+            stripes[i] = new Lock();
+        }
+
+        return stripes;
     }
 
     /// <summary>
@@ -65,8 +94,16 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
 
         if (_options.ExpirationScanFrequency.HasValue)
         {
+            using var suppressedFlow = ExecutionContext.IsFlowSuppressed() ? default : ExecutionContext.SuppressFlow();
             _cleanupTimer = _timeProvider.CreateTimer(
-                static state => ((MemoryCacheProvider)state!).RemoveExpiredEntries(),
+                static state =>
+                {
+                    var provider = (MemoryCacheProvider)state!;
+                    if (Volatile.Read(ref provider._disposed) == 0)
+                    {
+                        provider.RemoveExpiredEntries();
+                    }
+                },
                 this,
                 _options.ExpirationScanFrequency.Value,
                 _options.ExpirationScanFrequency.Value);
@@ -76,6 +113,7 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
     /// <inheritdoc />
     public Task<Result<T?>> GetAsync<T>(string key, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(key);
         cancellationToken.ThrowIfCancellationRequested();
         using var activity = CacheDiagnostics.StartActivity("get", ProviderName, key);
@@ -90,10 +128,8 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
 
         if (entry.IsExpired(now))
         {
-            if (!entry.IsWithinStaleWindow(now))
+            if (!entry.IsWithinStaleWindow(now) && TryRemoveExpiredEntryIfSame(key, entry))
             {
-                _entries.TryRemove(key, out _);
-                RemoveKeyFromTags(key);
                 CacheDiagnostics.RecordEviction(ProviderName, "expired");
             }
 
@@ -101,18 +137,10 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
             return Task.FromResult(Result<T?>.Success(default));
         }
 
-        entry.LastAccessedAt = now;
-
-        if (entry.Value is T typedValue)
+        if (TryExtractValue<T>(entry, now, out var typedValue))
         {
             CacheDiagnostics.RecordHit(ProviderName, nameof(GetAsync));
             return Task.FromResult(Result<T?>.Success(typedValue));
-        }
-
-        if (entry.Value is null)
-        {
-            CacheDiagnostics.RecordHit(ProviderName, nameof(GetAsync));
-            return Task.FromResult(Result<T?>.Success(default));
         }
 
         CacheDiagnostics.RecordMiss(ProviderName, nameof(GetAsync));
@@ -126,35 +154,28 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
         CacheEntryOptions? options = null,
         CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(factory);
         cancellationToken.ThrowIfCancellationRequested();
         using var activity = CacheDiagnostics.StartActivity("get_or_create", ProviderName, key);
 
         var now = _timeProvider.GetUtcNow();
-        if (_entries.TryGetValue(key, out var initialEntry) && !initialEntry.IsExpired(now))
+        if (_entries.TryGetValue(key, out var initialEntry) &&
+            !initialEntry.IsExpired(now) &&
+            TryExtractValue<T>(initialEntry, now, out var initialValue))
         {
-            if (initialEntry.Value is T initialValue)
-            {
-                initialEntry.LastAccessedAt = now;
-                CacheDiagnostics.RecordHit(ProviderName, nameof(GetOrCreateAsync));
-                return Result<T>.Success(initialValue);
-            }
-
-            if (initialEntry.Value is null)
-            {
-                initialEntry.LastAccessedAt = now;
-                CacheDiagnostics.RecordHit(ProviderName, nameof(GetOrCreateAsync));
-                return Result<T>.Success(default!);
-            }
+            CacheDiagnostics.RecordHit(ProviderName, nameof(GetOrCreateAsync));
+            return Result<T>.Success(initialValue!);
         }
 
         LockHolder lockHolder;
-        lock (_locks)
+        lock (_locksSync)
         {
             if (_locks.TryGetValue(key, out var existing))
             {
                 existing.RefCount++;
+                Interlocked.Increment(ref existing.ActiveWaiters);
                 lockHolder = existing;
             }
             else
@@ -164,83 +185,129 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
             }
         }
 
+        var canceledByToken = 0;
+        using var registration = cancellationToken.CanBeCanceled
+            ? cancellationToken.Register(
+                state =>
+                {
+                    if (Interlocked.Exchange(ref canceledByToken, 1) == 0)
+                    {
+                        ((LockHolder)state!).OnCallerCanceled();
+                    }
+                },
+                lockHolder)
+            : default;
+
         var lockAcquired = false;
+        var releaseDeferredToContinuation = false;
         try
         {
             await lockHolder.Semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
             lockAcquired = true;
 
-            // Double-check inside synchronization lock
             now = _timeProvider.GetUtcNow();
-            if (_entries.TryGetValue(key, out var doubleCheckEntry) && !doubleCheckEntry.IsExpired(now))
+            if (_entries.TryGetValue(key, out var doubleCheckEntry) &&
+                !doubleCheckEntry.IsExpired(now) &&
+                TryExtractValue<T>(doubleCheckEntry, now, out var doubleCheckValue))
             {
-                if (doubleCheckEntry.Value is T doubleCheckValue)
-                {
-                    doubleCheckEntry.LastAccessedAt = now;
-                    CacheDiagnostics.RecordStampedePrevented(ProviderName);
-                    return Result<T>.Success(doubleCheckValue);
-                }
-
-                if (doubleCheckEntry.Value is null)
-                {
-                    doubleCheckEntry.LastAccessedAt = now;
-                    CacheDiagnostics.RecordStampedePrevented(ProviderName);
-                    return Result<T>.Success(default!);
-                }
+                CacheDiagnostics.RecordStampedePrevented(ProviderName);
+                return Result<T>.Success(doubleCheckValue!);
             }
 
+            using var flightCts = new CancellationTokenSource();
+            Volatile.Write(ref lockHolder.FlightCts, flightCts);
+
+            Task<T> factoryTask;
             try
             {
-                var value = await factory(cancellationToken).ConfigureAwait(false);
-                await SetAsync(key, value, options, cancellationToken).ConfigureAwait(false);
-                return Result<T>.Success(value);
+                factoryTask = factory(flightCts.Token);
             }
             catch (OperationCanceledException)
             {
                 throw;
             }
-            catch (Exception) when (_entries.TryGetValue(key, out var staleEntry) &&
-                                    staleEntry.IsWithinStaleWindow(_timeProvider.GetUtcNow()))
+            catch (Exception ex)
             {
-                if (staleEntry.Value is T staleValue)
-                {
-                    // Fail-safe graceful degradation: serve stale value when factory fails
-                    CacheDiagnostics.RecordHit(ProviderName, "fail-safe");
-                    return Result<T>.Success(staleValue);
-                }
+                return HandleFactoryException<T>(key, ex);
+            }
 
-                if (staleEntry.Value is null)
-                {
-                    CacheDiagnostics.RecordHit(ProviderName, "fail-safe");
-                    return Result<T>.Success(default!);
-                }
-
-                CacheDiagnostics.RecordError(ProviderName, "FACTORY_FAILED");
-                return Result<T>.Failure(new Error("Cache.Memory.FactoryFailed", $"Factory execution failed for cache key '{key}'."));
+            try
+            {
+                var value = await factoryTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await SetAsync(key, value, options, CancellationToken.None).ConfigureAwait(false);
+                return Result<T>.Success(value);
+            }
+            catch (OperationCanceledException) when (!flightCts.IsCancellationRequested && !factoryTask.IsCompleted)
+            {
+                // Impatient leader cancelled while other single-flight waiters remain active:
+                // hand off completion + cache population before releasing the semaphore.
+                releaseDeferredToContinuation = true;
+                _ = CompleteDeferredFlightAsync(key, factoryTask, options, lockHolder);
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                CacheDiagnostics.RecordError(ProviderName, "FACTORY_FAILED");
-                return Result<T>.Failure(new Error("Cache.Memory.FactoryFailed", $"Factory execution failed for cache key '{key}': {ex.Message}"));
+                return HandleFactoryException<T>(key, ex);
             }
         }
         finally
         {
-            if (lockAcquired)
+            if (Interlocked.Exchange(ref canceledByToken, 1) == 0)
             {
-                lockHolder.Semaphore.Release();
+                Interlocked.Decrement(ref lockHolder.ActiveWaiters);
             }
 
-            lock (_locks)
+            if (lockAcquired && !releaseDeferredToContinuation)
             {
-                lockHolder.RefCount--;
-                if (lockHolder.RefCount == 0)
-                {
-                    _locks.TryRemove(key, out _);
-                    lockHolder.Semaphore.Dispose();
-                }
+                ReleaseAndUnrefLock(key, lockHolder);
+            }
+            else if (!lockAcquired)
+            {
+                UnrefLockOnly(key, lockHolder);
             }
         }
+    }
+
+    private async Task CompleteDeferredFlightAsync<T>(
+        string key,
+        Task<T> factoryTask,
+        CacheEntryOptions? options,
+        LockHolder lockHolder)
+    {
+        try
+        {
+            var value = await factoryTask.ConfigureAwait(false);
+            if (Volatile.Read(ref _disposed) == 0)
+            {
+                await SetAsync(key, value, options, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Surviving followers will re-evaluate under lock and execute their own fallback/retry.
+        }
+        finally
+        {
+            ReleaseAndUnrefLock(key, lockHolder);
+        }
+    }
+
+    private Result<T> HandleFactoryException<T>(string key, Exception ex)
+    {
+        if (_entries.TryGetValue(key, out var staleEntry) &&
+            staleEntry.IsWithinStaleWindow(_timeProvider.GetUtcNow()) &&
+            TryExtractStaleValue<T>(staleEntry, out var staleValue))
+        {
+            CacheDiagnostics.RecordHit(ProviderName, "fail-safe");
+            return Result<T>.Success(staleValue!);
+        }
+
+        CacheDiagnostics.RecordError(ProviderName, "FACTORY_FAILED");
+        return Result<T>.Failure(new Error("Cache.Memory.FactoryFailed", $"Factory execution failed for cache key '{key}': {ex.Message}"));
     }
 
     /// <inheritdoc />
@@ -250,42 +317,22 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
         CacheEntryOptions? options = null,
         CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(key);
         cancellationToken.ThrowIfCancellationRequested();
         using var activity = CacheDiagnostics.StartActivity("set", ProviderName, key);
 
         if (_options.MaxCapacity.HasValue && !_entries.ContainsKey(key) && _entries.Count >= _options.MaxCapacity.Value)
         {
-            RemoveExpiredEntries();
-
-            if (_entries.Count >= _options.MaxCapacity.Value)
-            {
-                var countToEvict = Math.Max(1, (int)(_options.MaxCapacity.Value * _options.CompactPercentage));
-                var victimKeys = _entries
-                    .OrderBy(kvp => kvp.Value.LastAccessedAt)
-                    .Take(countToEvict)
-                    .Select(kvp => kvp.Key)
-                    .ToList();
-
-                foreach (var victimKey in victimKeys)
-                {
-                    if (_entries.TryRemove(victimKey, out _))
-                    {
-                        RemoveKeyFromTags(victimKey);
-                    }
-                }
-
-                if (victimKeys.Count > 0)
-                {
-                    CacheDiagnostics.RecordEviction(ProviderName, "capacity_compaction", victimKeys.Count);
-                }
-            }
+            CompactIfNeeded();
         }
 
         var now = _timeProvider.GetUtcNow();
         DateTimeOffset? absolute = options?.AbsoluteExpirationRelativeToNow.HasValue == true
             ? now.Add(options.AbsoluteExpirationRelativeToNow.Value)
-            : null;
+            : options?.SlidingExpiration is null && _options.DefaultAbsoluteExpiration.HasValue
+                ? now.Add(_options.DefaultAbsoluteExpiration.Value)
+                : null;
 
         var entry = new MemoryCacheEntry(
             value: value,
@@ -294,26 +341,31 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
             slidingExpiration: options?.SlidingExpiration,
             failSafeMaxStale: options?.FailSafeMaxStale);
 
-        _entries[key] = entry;
-
-        // Clean up any prior tag associations for this key to prevent tag leakage and phantom evictions on overwrite
-        RemoveKeyFromTags(key);
-
+        List<string>? validTags = null;
         if (options?.Tags is not null)
         {
-            var validTags = new List<string>();
             foreach (var tag in options.Tags)
             {
                 if (!string.IsNullOrWhiteSpace(tag))
                 {
+                    validTags ??= [];
                     validTags.Add(tag);
-                    var tagSet = _tagKeys.GetOrAdd(tag, static _ => new ConcurrentDictionary<string, byte>(StringComparer.Ordinal));
-                    tagSet[key] = 0;
                 }
             }
+        }
 
-            if (validTags.Count > 0)
+        lock (GetKeyStripe(key))
+        {
+            _entries[key] = entry;
+            RemoveKeyFromTagsCore(key);
+
+            if (validTags is not null)
             {
+                foreach (var tag in validTags)
+                {
+                    AddKeyToTagSet(tag, key);
+                }
+
                 _keyTags[key] = validTags;
             }
         }
@@ -329,20 +381,35 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
         CacheEntryOptions? options = null,
         CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(tags);
         cancellationToken.ThrowIfCancellationRequested();
+        using var activity = CacheDiagnostics.StartActivity("set_with_tags", ProviderName, key);
 
-        var tagList = tags.Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+        var tagList = (options?.Tags ?? [])
+            .Concat(tags)
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
-        // Create a new options instance instead of mutating the caller's object (FIND-MED-002 fix)
-        var mergedOptions = new CacheEntryOptions
-        {
-            AbsoluteExpirationRelativeToNow = options?.AbsoluteExpirationRelativeToNow,
-            SlidingExpiration = options?.SlidingExpiration,
-            FailSafeMaxStale = options?.FailSafeMaxStale,
-            Tags = tagList
-        };
+        CacheEntryOptions mergedOptions = options is HybridCacheEntryOptions hybrid
+            ? new HybridCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = hybrid.LocalCacheDuration ?? hybrid.AbsoluteExpirationRelativeToNow,
+                SlidingExpiration = hybrid.SlidingExpiration,
+                FailSafeMaxStale = hybrid.FailSafeMaxStale,
+                LocalCacheDuration = hybrid.LocalCacheDuration,
+                DistributedCacheDuration = hybrid.DistributedCacheDuration,
+                Tags = tagList
+            }
+            : new CacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = options?.AbsoluteExpirationRelativeToNow,
+                SlidingExpiration = options?.SlidingExpiration,
+                FailSafeMaxStale = options?.FailSafeMaxStale,
+                Tags = tagList
+            };
 
         return SetAsync(key, value, mergedOptions, cancellationToken);
     }
@@ -350,13 +417,12 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
     /// <inheritdoc />
     public Task<Result<bool>> RemoveAsync(string key, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(key);
         cancellationToken.ThrowIfCancellationRequested();
         using var activity = CacheDiagnostics.StartActivity("remove", ProviderName, key);
 
-        var removed = _entries.TryRemove(key, out _);
-        RemoveKeyFromTags(key);
-
+        var removed = TryRemoveEntryAndTags(key);
         if (removed)
         {
             CacheDiagnostics.RecordEviction(ProviderName, "explicit");
@@ -368,30 +434,28 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
     /// <inheritdoc />
     public Task<Result<bool>> RemoveByPrefixAsync(string prefix, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
         cancellationToken.ThrowIfCancellationRequested();
+        using var activity = CacheDiagnostics.StartActivity("remove_by_prefix", ProviderName, prefix);
 
-        var keysToRemove = _entries.Keys
-            .Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
-            .ToList();
-
-        foreach (var key in keysToRemove)
+        long evictedCount = 0;
+        foreach (var kvp in _entries)
         {
-            _entries.TryRemove(key, out _);
-            RemoveKeyFromTags(key);
+            if (kvp.Key.StartsWith(prefix, StringComparison.Ordinal) && TryRemoveEntryAndTags(kvp.Key))
+            {
+                evictedCount++;
+            }
         }
 
-        if (keysToRemove.Count > 0)
-        {
-            CacheDiagnostics.RecordEviction(ProviderName, "prefix", keysToRemove.Count);
-        }
-
+        CacheDiagnostics.RecordEviction(ProviderName, "prefix", evictedCount);
         return Task.FromResult(Result<bool>.Success(true));
     }
 
     /// <inheritdoc />
     public Task<Result<bool>> ExistsAsync(string key, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(key);
         cancellationToken.ThrowIfCancellationRequested();
         using var activity = CacheDiagnostics.StartActivity("exists", ProviderName, key);
@@ -404,6 +468,7 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
     /// <inheritdoc />
     public Task<Result<IReadOnlyDictionary<string, T>>> GetManyAsync<T>(IEnumerable<string> keys, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(keys);
         cancellationToken.ThrowIfCancellationRequested();
         using var activity = CacheDiagnostics.StartActivity("get_many", ProviderName, "multiple");
@@ -422,25 +487,17 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
             {
                 if (entry.IsExpired(now))
                 {
-                    if (!entry.IsWithinStaleWindow(now))
+                    if (!entry.IsWithinStaleWindow(now) && TryRemoveExpiredEntryIfSame(key, entry))
                     {
-                        _entries.TryRemove(key, out _);
-                        RemoveKeyFromTags(key);
                         CacheDiagnostics.RecordEviction(ProviderName, "expired");
                     }
                     CacheDiagnostics.RecordMiss(ProviderName, nameof(GetManyAsync));
                     continue;
                 }
 
-                entry.LastAccessedAt = now;
-                if (entry.Value is T typedValue)
+                if (TryExtractValue<T>(entry, now, out var typedValue))
                 {
-                    result[key] = typedValue;
-                    CacheDiagnostics.RecordHit(ProviderName, nameof(GetManyAsync));
-                }
-                else if (entry.Value is null)
-                {
-                    result[key] = default!;
+                    result[key] = typedValue!;
                     CacheDiagnostics.RecordHit(ProviderName, nameof(GetManyAsync));
                 }
                 else
@@ -463,6 +520,7 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
         CacheEntryOptions? options = null,
         CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(items);
         cancellationToken.ThrowIfCancellationRequested();
         using var activity = CacheDiagnostics.StartActivity("set_many", ProviderName, "multiple");
@@ -479,6 +537,7 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
     /// <inheritdoc />
     public Task<Result<long>> RemoveManyAsync(IEnumerable<string> keys, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(keys);
         cancellationToken.ThrowIfCancellationRequested();
         using var activity = CacheDiagnostics.StartActivity("remove_many", ProviderName, "multiple");
@@ -491,28 +550,26 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
                 continue;
             }
 
-            if (_entries.TryRemove(key, out _))
+            if (TryRemoveEntryAndTags(key))
             {
-                RemoveKeyFromTags(key);
                 count++;
             }
         }
 
-        if (count > 0)
-        {
-            CacheDiagnostics.RecordEviction(ProviderName, "explicit_bulk", count);
-        }
-
+        CacheDiagnostics.RecordEviction(ProviderName, "explicit_bulk", count);
         return Task.FromResult(Result<long>.Success(count));
     }
 
     /// <inheritdoc />
     public Task<Result<bool>> ExpireAsync(string key, TimeSpan timeToLive, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(key);
-        if (timeToLive <= TimeSpan.Zero)
+        if (timeToLive <= TimeSpan.Zero || timeToLive > CacheEntryOptions.MaxAllowedDuration)
         {
-            return Task.FromResult(Result<bool>.Failure(new Error("Cache.InvalidTimeToLive", "TimeToLive must be strictly positive.")));
+            return Task.FromResult(Result<bool>.Failure(new Error(
+                "Cache.InvalidTimeToLive",
+                $"TimeToLive must be strictly positive and cannot exceed {CacheEntryOptions.MaxAllowedDuration.TotalDays} days.")));
         }
         cancellationToken.ThrowIfCancellationRequested();
         using var activity = CacheDiagnostics.StartActivity("expire", ProviderName, key);
@@ -530,6 +587,7 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
     /// <inheritdoc />
     public Task<Result<bool>> RefreshAsync(string key, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(key);
         cancellationToken.ThrowIfCancellationRequested();
         using var activity = CacheDiagnostics.StartActivity("refresh", ProviderName, key);
@@ -544,43 +602,65 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
         return Task.FromResult(Result<bool>.Success(false));
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Releases the background expiration timer and clears all cached entries and tag indices.
+    /// </summary>
+    /// <remarks>
+    /// Calling this method multiple times is safe and idempotent; subsequent calls complete immediately.
+    /// </remarks>
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         _cleanupTimer?.Dispose();
+        _entries.Clear();
+        _tagKeys.Clear();
+        _keyTags.Clear();
     }
 
     /// <inheritdoc />
     public Task<Result<bool>> RemoveByTagAsync(string tag, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         cancellationToken.ThrowIfCancellationRequested();
+        using var activity = CacheDiagnostics.StartActivity("remove_by_tag", ProviderName, tag);
 
-        if (!_tagKeys.TryRemove(tag, out var keySet))
+        if (!_tagKeys.TryGetValue(tag, out var keySet))
         {
             return Task.FromResult(Result<bool>.Success(false));
         }
 
-        var keys = keySet.Keys.ToList();
+        List<string> keys;
+        lock (keySet)
+        {
+            keys = [.. keySet.Keys];
+            _tagKeys.TryRemove(KeyValuePair.Create(tag, keySet));
+        }
+
+        long removedCount = 0;
         foreach (var key in keys)
         {
-            _entries.TryRemove(key, out _);
-            RemoveKeyFromTags(key);
+            if (TryRemoveEntryAndTags(key))
+            {
+                removedCount++;
+            }
         }
 
-        if (keys.Count > 0)
-        {
-            CacheDiagnostics.RecordEviction(ProviderName, "tag", keys.Count);
-        }
-
-        return Task.FromResult(Result<bool>.Success(true));
+        CacheDiagnostics.RecordEviction(ProviderName, "tag", removedCount);
+        return Task.FromResult(Result<bool>.Success(keys.Count > 0));
     }
 
     /// <inheritdoc />
     public async Task<Result<bool>> RemoveByTagsAsync(IEnumerable<string> tags, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(tags);
         cancellationToken.ThrowIfCancellationRequested();
+        using var activity = CacheDiagnostics.StartActivity("remove_by_tags", ProviderName, "multiple");
 
         var allSucceeded = true;
         foreach (var tag in tags)
@@ -602,46 +682,167 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
 
     /// <summary>
     /// Scans the internal cache storage and actively evicts all entries whose expiration duration has elapsed
-    /// and are no longer eligible for stale fallback. Cleans up associated tag indices.
+    /// and are no longer eligible for stale fallback, pruning empty tag indices.
     /// </summary>
-    /// <returns>The number of expired entries successfully evicted from memory.</returns>
+    /// <returns>The number of expired entries evicted from memory.</returns>
+    /// <exception cref="ObjectDisposedException">The cache provider has been disposed.</exception>
     public int RemoveExpiredEntries()
     {
+        ThrowIfDisposed();
         var now = _timeProvider.GetUtcNow();
         var evictedCount = 0;
 
         foreach (var kvp in _entries)
         {
-            var key = kvp.Key;
             var entry = kvp.Value;
-
-            if (entry.IsExpired(now) && !entry.IsWithinStaleWindow(now))
+            if (entry.IsExpired(now) && !entry.IsWithinStaleWindow(now) && TryRemoveExpiredEntryIfSame(kvp.Key, entry))
             {
-                if (_entries.TryRemove(key, out _))
-                {
-                    RemoveKeyFromTags(key);
-                    evictedCount++;
-                }
+                evictedCount++;
             }
         }
 
-        if (evictedCount > 0)
-        {
-            CacheDiagnostics.RecordEviction(ProviderName, "expired_sweep", evictedCount);
-        }
+        CacheDiagnostics.RecordEviction(ProviderName, "expired_sweep", evictedCount);
 
         foreach (var (tag, tagSet) in _tagKeys)
         {
             if (tagSet.IsEmpty)
             {
-                _tagKeys.TryRemove(tag, out _);
+                lock (tagSet)
+                {
+                    if (tagSet.IsEmpty)
+                    {
+                        _tagKeys.TryRemove(KeyValuePair.Create(tag, tagSet));
+                    }
+                }
             }
         }
 
         return evictedCount;
     }
 
-    private void RemoveKeyFromTags(string key)
+    private void CompactIfNeeded()
+    {
+        if (Interlocked.CompareExchange(ref _isCompacting, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            RemoveExpiredEntries();
+            var maxCapacity = _options.MaxCapacity!.Value;
+            if (_entries.Count < maxCapacity)
+            {
+                return;
+            }
+
+            var candidates = new List<(string Key, long Ticks)>();
+            foreach (var kvp in _entries)
+            {
+                candidates.Add((kvp.Key, kvp.Value.LastAccessedAtTicks));
+            }
+
+            candidates.Sort(static (a, b) => a.Ticks.CompareTo(b.Ticks));
+            var countToEvict = Math.Min(candidates.Count, Math.Max(1, (int)(maxCapacity * _options.CompactPercentage)));
+            long evicted = 0;
+            for (var i = 0; i < countToEvict; i++)
+            {
+                if (TryRemoveEntryAndTags(candidates[i].Key))
+                {
+                    evicted++;
+                }
+            }
+
+            CacheDiagnostics.RecordEviction(ProviderName, "capacity_compaction", evicted);
+        }
+        finally
+        {
+            Volatile.Write(ref _isCompacting, 0);
+        }
+    }
+
+    private static bool TryExtractValue<T>(MemoryCacheEntry entry, DateTimeOffset now, out T? result)
+    {
+        if (entry.Value is T typed)
+        {
+            entry.LastAccessedAt = now;
+            result = typed;
+            return true;
+        }
+
+        if (entry.Value is null && default(T) is null)
+        {
+            entry.LastAccessedAt = now;
+            result = default;
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    private static bool TryExtractStaleValue<T>(MemoryCacheEntry entry, out T? result)
+    {
+        if (entry.Value is T typed)
+        {
+            result = typed;
+            return true;
+        }
+
+        if (entry.Value is null && default(T) is null)
+        {
+            result = default;
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    private Lock GetKeyStripe(string key) =>
+        _keyStripes[StringComparer.Ordinal.GetHashCode(key) & StripeMask];
+
+    private void AddKeyToTagSet(string tag, string key)
+    {
+        while (true)
+        {
+            var tagSet = _tagKeys.GetOrAdd(tag, static _ => new ConcurrentDictionary<string, byte>(StringComparer.Ordinal));
+            lock (tagSet)
+            {
+                if (_tagKeys.TryGetValue(tag, out var active) && ReferenceEquals(active, tagSet))
+                {
+                    tagSet[key] = 0;
+                    return;
+                }
+            }
+        }
+    }
+
+    private bool TryRemoveEntryAndTags(string key)
+    {
+        lock (GetKeyStripe(key))
+        {
+            var removed = _entries.TryRemove(key, out _);
+            RemoveKeyFromTagsCore(key);
+            return removed;
+        }
+    }
+
+    private bool TryRemoveExpiredEntryIfSame(string key, MemoryCacheEntry expectedEntry)
+    {
+        lock (GetKeyStripe(key))
+        {
+            if (_entries.TryRemove(KeyValuePair.Create(key, expectedEntry)))
+            {
+                RemoveKeyFromTagsCore(key);
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    private void RemoveKeyFromTagsCore(string key)
     {
         if (_keyTags.TryRemove(key, out var tags))
         {
@@ -649,9 +850,38 @@ public sealed class MemoryCacheProvider : ITaggedCacheProvider, IDisposable
             {
                 if (_tagKeys.TryGetValue(tag, out var tagSet))
                 {
-                    tagSet.TryRemove(key, out _);
+                    lock (tagSet)
+                    {
+                        tagSet.TryRemove(key, out _);
+                        if (tagSet.IsEmpty)
+                        {
+                            _tagKeys.TryRemove(KeyValuePair.Create(tag, tagSet));
+                        }
+                    }
                 }
             }
         }
     }
+
+    private void ReleaseAndUnrefLock(string key, LockHolder lockHolder)
+    {
+        lockHolder.Semaphore.Release();
+        UnrefLockOnly(key, lockHolder);
+    }
+
+    private void UnrefLockOnly(string key, LockHolder lockHolder)
+    {
+        lock (_locksSync)
+        {
+            lockHolder.RefCount--;
+            if (lockHolder.RefCount == 0)
+            {
+                _locks.TryRemove(KeyValuePair.Create(key, lockHolder));
+                lockHolder.Dispose();
+            }
+        }
+    }
+
+    private void ThrowIfDisposed() =>
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 }

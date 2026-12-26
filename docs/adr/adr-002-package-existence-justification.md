@@ -40,4 +40,4 @@ Its existence is justified by the following non-negotiable invariants:
 - Requires maintaining the adapter library (`EricksonLopez.Caching.Redis`) alongside the core abstractions.
 
 ---
-*Navigation: ← [ADR-001: Cache Architecture](./adr-001-cache-architecture.md) | [ADR Index](./README.md) | Next: [ADR-003: Distributed Stampede Protection](./adr-003-distributed-stampede-protection.md) →*
+*Navigation: ← [ADR-001: Cache Architecture](./adr-001-cache-architecture.md) | [ADR Index](./readme.md) | Next: [ADR-003: Distributed Stampede Protection](./adr-003-distributed-stampede-protection.md) →*

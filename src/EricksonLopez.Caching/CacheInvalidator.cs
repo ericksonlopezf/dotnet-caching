@@ -9,42 +9,31 @@ using Microsoft.Extensions.Logging;
 namespace EricksonLopez.Caching;
 
 /// <summary>
-/// Canonical implementation of <see cref="ICacheInvalidator"/> backed by <see cref="ICacheProvider"/>.
+/// Provides the canonical implementation of <see cref="ICacheInvalidator"/> backed by <see cref="ICacheProvider"/>.
 /// </summary>
-public sealed class CacheInvalidator : ICacheInvalidator
+public sealed partial class CacheInvalidator : ICacheInvalidator
 {
     private readonly ICacheProvider _cacheProvider;
     private readonly ILogger<CacheInvalidator>? _logger;
 
-    private static readonly Action<ILogger, string, Exception?> LogCacheInvalidated =
-        LoggerMessage.Define<string>(
-            LogLevel.Debug,
-            new EventId(1, nameof(InvalidateByPrefixAsync)),
-            "Cache entries invalidated for prefix: {Prefix}");
+    [LoggerMessage(EventId = 1, Level = LogLevel.Debug, Message = "Cache entries invalidated for prefix: {Prefix}")]
+    private static partial void LogCacheInvalidated(ILogger logger, string prefix);
 
-    private static readonly Action<ILogger, string, Exception?> LogCacheTagInvalidated =
-        LoggerMessage.Define<string>(
-            LogLevel.Debug,
-            new EventId(2, nameof(InvalidateByTagAsync)),
-            "Cache entries invalidated for tag: {Tag}");
+    [LoggerMessage(EventId = 2, Level = LogLevel.Debug, Message = "Cache entries invalidated for tag: {Tag}")]
+    private static partial void LogCacheTagInvalidated(ILogger logger, string tag);
 
-    private static readonly Action<ILogger, string, Exception?> LogCacheKeyInvalidated =
-        LoggerMessage.Define<string>(
-            LogLevel.Debug,
-            new EventId(3, nameof(InvalidateAsync)),
-            "Cache entry invalidated for key: {Key}");
+    [LoggerMessage(EventId = 3, Level = LogLevel.Debug, Message = "Cache entry invalidated for key: {Key}")]
+    private static partial void LogCacheKeyInvalidated(ILogger logger, string key);
 
-    private static readonly Action<ILogger, long, Exception?> LogCacheKeysInvalidated =
-        LoggerMessage.Define<long>(
-            LogLevel.Debug,
-            new EventId(4, nameof(InvalidateManyAsync)),
-            "Cache entries invalidated. Count: {Count}");
+    [LoggerMessage(EventId = 4, Level = LogLevel.Debug, Message = "Cache entries invalidated. Count: {Count}")]
+    private static partial void LogCacheKeysInvalidated(ILogger logger, long count);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CacheInvalidator"/> class.
     /// </summary>
-    /// <param name="cacheProvider">The underlying cache provider.</param>
-    /// <param name="logger">Optional logger instance.</param>
+    /// <param name="cacheProvider">The underlying cache provider used to execute invalidations.</param>
+    /// <param name="logger">Optional logger instance for diagnostic invalidation events.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="cacheProvider"/> is <see langword="null"/>.</exception>
     public CacheInvalidator(
         ICacheProvider cacheProvider,
         ILogger<CacheInvalidator>? logger = null)
@@ -54,6 +43,10 @@ public sealed class CacheInvalidator : ICacheInvalidator
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Returns a failed <see cref="Result{TValue}"/> with error code <c>Cache.InvalidKey</c> when
+    /// <paramref name="key"/> is <see langword="null"/>, empty, or whitespace.
+    /// </remarks>
     public async Task<Result<bool>> InvalidateAsync(string key, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(key))
@@ -64,7 +57,7 @@ public sealed class CacheInvalidator : ICacheInvalidator
         var result = await _cacheProvider.RemoveAsync(key, cancellationToken).ConfigureAwait(false);
         if (result.IsSuccess && result.Value && _logger is not null)
         {
-            LogCacheKeyInvalidated(_logger, key, null);
+            LogCacheKeyInvalidated(_logger, key);
         }
 
         return result;
@@ -78,13 +71,17 @@ public sealed class CacheInvalidator : ICacheInvalidator
         var result = await _cacheProvider.RemoveManyAsync(keys, cancellationToken).ConfigureAwait(false);
         if (result.IsSuccess && _logger is not null)
         {
-            LogCacheKeysInvalidated(_logger, result.Value, null);
+            LogCacheKeysInvalidated(_logger, result.Value);
         }
 
         return result;
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Returns a failed <see cref="Result{TValue}"/> with error code <c>Cache.InvalidPrefix</c> when
+    /// <paramref name="prefix"/> is <see langword="null"/>, empty, or whitespace.
+    /// </remarks>
     public async Task<Result<bool>> InvalidateByPrefixAsync(string prefix, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(prefix))
@@ -95,13 +92,18 @@ public sealed class CacheInvalidator : ICacheInvalidator
         var result = await _cacheProvider.RemoveByPrefixAsync(prefix, cancellationToken).ConfigureAwait(false);
         if (result.IsSuccess && _logger is not null)
         {
-            LogCacheInvalidated(_logger, prefix, null);
+            LogCacheInvalidated(_logger, prefix);
         }
 
         return result;
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Skips null or whitespace entries in <paramref name="prefixes"/> and returns <see cref="Result{TValue}"/>
+    /// containing <see langword="false"/> if any individual prefix invalidation fails.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="prefixes"/> is <see langword="null"/>.</exception>
     public async Task<Result<bool>> InvalidateByPrefixesAsync(IEnumerable<string> prefixes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(prefixes);
@@ -125,6 +127,11 @@ public sealed class CacheInvalidator : ICacheInvalidator
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Returns a failed <see cref="Result{TValue}"/> with error code <c>Cache.InvalidTag</c> when
+    /// <paramref name="tag"/> is <see langword="null"/>, empty, or whitespace, or <c>Cache.TagsNotSupported</c>
+    /// when the underlying <see cref="ICacheProvider"/> does not implement <see cref="ITaggedCacheProvider"/>.
+    /// </remarks>
     public async Task<Result<bool>> InvalidateByTagAsync(string tag, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(tag))
@@ -142,13 +149,18 @@ public sealed class CacheInvalidator : ICacheInvalidator
         var result = await taggedProvider.RemoveByTagAsync(tag, cancellationToken).ConfigureAwait(false);
         if (result.IsSuccess && _logger is not null)
         {
-            LogCacheTagInvalidated(_logger, tag, null);
+            LogCacheTagInvalidated(_logger, tag);
         }
 
         return result;
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Skips null or whitespace entries in <paramref name="tags"/> and returns <see cref="Result{TValue}"/>
+    /// containing <see langword="false"/> if any individual tag invalidation fails.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="tags"/> is <see langword="null"/>.</exception>
     public async Task<Result<bool>> InvalidateByTagsAsync(IEnumerable<string> tags, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tags);

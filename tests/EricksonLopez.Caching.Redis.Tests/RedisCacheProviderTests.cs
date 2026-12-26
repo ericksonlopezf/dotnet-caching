@@ -164,7 +164,7 @@ public sealed class RedisCacheProviderTests
     }
 
     [Fact]
-    public async Task BuildKey_PrefixesWithInstanceName()
+    public async Task GetAsync_WithInstanceName_PrefixesRedisKey()
     {
         var provider = CreateProvider();
         _database.StringGetAsync(Arg.Any<RedisKey>(), Arg.Any<CommandFlags>())
@@ -271,7 +271,7 @@ public sealed class RedisCacheProviderTests
     }
 
     [Fact]
-    public async Task SetWithTagsAsync_StoresKeyAndAssociatesTag()
+    public async Task SetWithTagsAsync_WithValidTags_StoresKeyAndAssociatesTag()
     {
         var provider = CreateProvider();
 
@@ -323,7 +323,7 @@ public sealed class RedisCacheProviderTests
     }
 
     [Fact]
-    public async Task CustomSerializer_IsUsedWhenConfigured()
+    public async Task SetAndGet_WithCustomSerializer_UsesConfiguredSerializer()
     {
         var customSerializer = Substitute.For<ICacheSerializer>();
         customSerializer.Serialize("hello").Returns("\"custom-hello\"");
@@ -560,7 +560,7 @@ public sealed class RedisCacheProviderTests
     }
 
     [Fact]
-    public async Task RemoveByPrefixAsync_WhenCountIsZero_ReturnsSuccessFalse()
+    public async Task RemoveByPrefixAsync_WhenCountIsZero_ReturnsSuccessTrue()
     {
         var provider = CreateProvider();
         _database.ScriptEvaluateAsync(
@@ -572,8 +572,9 @@ public sealed class RedisCacheProviderTests
 
         var result = await provider.RemoveByPrefixAsync("prefix:empty:");
 
+        // DEF-09: ICacheProvider contract specifies returning true even when 0 keys match
         result.IsSuccess.Should().BeTrue();
-        result.Value.Should().BeFalse();
+        result.Value.Should().BeTrue();
     }
 
     [Fact]
@@ -594,7 +595,7 @@ public sealed class RedisCacheProviderTests
     }
 
     [Fact]
-    public async Task RemoveByTagsAsync_SkipsWhitespaceAndReturnsFalseWhenOneFails()
+    public async Task RemoveByTagsAsync_WithWhitespaceAndFailingTag_SkipsWhitespaceAndReturnsFalse()
     {
         var provider = CreateProvider();
         _database.ScriptEvaluateAsync(
@@ -914,7 +915,7 @@ public sealed class RedisCacheProviderTests
     }
 
     [Fact]
-    public async Task RemoveAsync_CleansUpReverseTagAssociation()
+    public async Task RemoveAsync_WithTaggedEntry_CleansUpReverseTagAssociation()
     {
         var provider = CreateProvider();
         var fullKey = "test:item:2";
@@ -943,7 +944,7 @@ public sealed class RedisCacheProviderTests
     }
 
     [Fact]
-    public async Task GetManyAsync_ReturnsDeserializedDictionary()
+    public async Task GetManyAsync_WithExistingKeys_ReturnsDeserializedDictionary()
     {
         var provider = CreateProvider();
         _database.StringGetAsync(Arg.Any<RedisKey[]>(), Arg.Any<CommandFlags>())
@@ -958,7 +959,7 @@ public sealed class RedisCacheProviderTests
     }
 
     [Fact]
-    public async Task RemoveManyAsync_DeletesKeysAndReturnsCount()
+    public async Task RemoveManyAsync_WithExistingKeys_DeletesKeysAndReturnsCount()
     {
         var provider = CreateProvider();
         _database.KeyDeleteAsync(Arg.Any<RedisKey[]>(), Arg.Any<CommandFlags>())
@@ -971,7 +972,7 @@ public sealed class RedisCacheProviderTests
     }
 
     [Fact]
-    public async Task ExpireAsync_CallsKeyExpireAndReturnsSuccess()
+    public async Task ExpireAsync_WithValidDuration_CallsKeyExpireAndReturnsSuccess()
     {
         var provider = CreateProvider();
         _database.KeyExpireAsync(Arg.Is<RedisKey>(k => k.ToString() == "test:my_key"), Arg.Any<TimeSpan?>(), Arg.Any<ExpireWhen>(), Arg.Any<CommandFlags>())
@@ -984,15 +985,20 @@ public sealed class RedisCacheProviderTests
     }
 
     [Fact]
-    public async Task RefreshAsync_WhenDefaultExpirationConfigured_RefreshesKey()
+    public async Task RefreshAsync_WhenNonSlidingKeyExists_PreservesExistingTtlWithoutOverwriting()
     {
         var provider = CreateProvider();
-        _database.KeyExpireAsync(Arg.Is<RedisKey>(k => k.ToString() == "test:session:1"), Arg.Any<TimeSpan?>(), Arg.Any<ExpireWhen>(), Arg.Any<CommandFlags>())
+        _database.KeyExistsAsync(Arg.Is<RedisKey>(k => k.ToString() == "test:session:1"), Arg.Any<CommandFlags>())
             .Returns(true);
 
         var result = await provider.RefreshAsync("session:1");
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().BeTrue();
+        await _database.DidNotReceive().KeyExpireAsync(
+            Arg.Is<RedisKey>(k => k.ToString() == "test:session:1"),
+            Arg.Any<TimeSpan?>(),
+            Arg.Any<ExpireWhen>(),
+            Arg.Any<CommandFlags>());
     }
 }

@@ -49,7 +49,7 @@ public sealed class CacheEntryOptionsTests
     }
 
     [Fact]
-    public void Properties_CanBeAssignedAndRetrievedDirectly()
+    public void CacheEntryOptions_ValidProperties_CanBeAssignedAndRetrievedDirectly()
     {
         var tags = new List<string> { "tag1", "tag2" };
         var options = new CacheEntryOptions
@@ -83,7 +83,7 @@ public sealed class CacheEntryOptionsTests
     }
 
     [Fact]
-    public void HybridCacheEntryOptions_PropertiesCanBeAssignedDirectly()
+    public void HybridCacheEntryOptions_ValidDurations_CanBeAssignedDirectly()
     {
         var tags = new[] { "catalog", "tier1" };
         var options = new HybridCacheEntryOptions

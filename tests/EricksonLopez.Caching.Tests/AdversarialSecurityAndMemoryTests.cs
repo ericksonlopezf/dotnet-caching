@@ -65,12 +65,19 @@ public sealed class AdversarialSecurityAndMemoryTests
         var tagKeysDict = tagKeysField!.GetValue(provider) as IDictionary;
 
         tagKeysDict.Should().NotBeNull();
-        var tagBucket = tagKeysDict![tag] as IDictionary;
-
-        // Assert - Verified: key is removed from tag bucket!
-        tagBucket.Should().NotBeNull();
-        tagBucket!.Contains(key).Should().BeFalse(
-            "VERIFIED REMEDIATION: MemoryCacheProvider cleans up orphaned key references from tags on explicit RemoveAsync");
+        if (tagKeysDict!.Contains(tag))
+        {
+            var tagBucket = tagKeysDict[tag] as IDictionary;
+            tagBucket.Should().NotBeNull();
+            tagBucket!.Contains(key).Should().BeFalse(
+                "VERIFIED REMEDIATION: MemoryCacheProvider cleans up orphaned key references from tags on explicit RemoveAsync");
+        }
+        else
+        {
+            // DEF-07: The empty tag bucket is pruned immediately from _tagKeys
+            tagKeysDict.Contains(tag).Should().BeFalse(
+                "VERIFIED REMEDIATION (DEF-07): Empty tag bucket is pruned immediately on explicit RemoveAsync");
+        }
     }
 
     [Fact]
@@ -93,7 +100,7 @@ public sealed class AdversarialSecurityAndMemoryTests
     }
 
     [Fact]
-    public async Task TenantPartitionedCacheProvider_GuaranteesStrictTenantIsolation()
+    public async Task TenantPartitionedCacheProvider_WithMultipleTenants_GuaranteesStrictTenantIsolation()
     {
         // Arrange
         var underlying = new MemoryCacheProvider(_timeProvider);
@@ -288,7 +295,7 @@ public sealed class AdversarialSecurityAndMemoryTests
     }
 
     [Fact]
-    public async Task AddTenantPartitionedCache_ResolvesICacheProviderAsTenantPartitioned()
+    public async Task AddTenantPartitionedCache_WhenRegistered_ResolvesICacheProviderAsTenantPartitioned()
     {
         // Arrange
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();

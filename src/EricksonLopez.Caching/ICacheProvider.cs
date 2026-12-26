@@ -8,7 +8,7 @@ using EricksonLopez.Result;
 namespace EricksonLopez.Caching;
 
 /// <summary>
-/// Defines standard contract for caching operations with functional Result returns and stampede protection.
+/// Defines the contract for cache providers with <see cref="Result{TValue}"/>-based error handling and stampede protection.
 /// </summary>
 public interface ICacheProvider
 {
@@ -17,13 +17,13 @@ public interface ICacheProvider
     /// </summary>
     /// <typeparam name="T">The type of the cached value.</typeparam>
     /// <param name="key">The unique cache key identifying the entry. Cannot be <see langword="null"/>.</param>
-    /// <param name="cancellationToken">Token to observe for cancellation requests.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests during the asynchronous operation.</param>
     /// <returns>
-    /// A <see cref="Result{T}"/> containing the cached value on a hit, or
-    /// <see langword="null"/> on a cache miss. A cache miss returns <see cref="Result{T}.Success"/>
-    /// with a <see langword="null"/> value — it is never a failure.
+    /// A <see cref="Task{TResult}"/> representing the asynchronous operation. The result contains a
+    /// <see cref="Result{TValue}"/> wrapping the cached value on a hit, or <see langword="default"/> on a cache miss
+    /// (a cache miss is always a successful result and never a failure).
     /// </returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="key"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     Task<Result<T?>> GetAsync<T>(string key, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -31,12 +31,17 @@ public interface ICacheProvider
     /// </summary>
     /// <typeparam name="T">The type of the cached values.</typeparam>
     /// <param name="keys">The unique cache keys identifying the entries. Cannot be <see langword="null"/>.</param>
-    /// <param name="cancellationToken">Token to observe for cancellation requests.</param>
-    /// <returns>A <see cref="Result{T}"/> containing a read-only dictionary of key-value pairs for all hits.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="keys"/> is <see langword="null"/>.</exception>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests during the asynchronous operation.</param>
+    /// <returns>
+    /// A <see cref="Task{TResult}"/> representing the asynchronous operation. The result contains a
+    /// <see cref="Result{TValue}"/> wrapping a read-only dictionary of key-value pairs for all cache hits,
+    /// or the first failure <see cref="Error"/> encountered while querying the provider.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="keys"/> is <see langword="null"/>.</exception>
     async Task<Result<IReadOnlyDictionary<string, T>>> GetManyAsync<T>(IEnumerable<string> keys, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(keys);
+        cancellationToken.ThrowIfCancellationRequested();
         var dict = new Dictionary<string, T>(StringComparer.Ordinal);
         foreach (var key in keys)
         {
@@ -46,9 +51,27 @@ public interface ICacheProvider
             }
 
             var res = await GetAsync<T>(key, cancellationToken).ConfigureAwait(false);
-            if (res.IsSuccess && res.Value is not null)
+            if (res.IsFailure)
             {
-                dict[key] = res.Value;
+                return Result<IReadOnlyDictionary<string, T>>.Failure(res.Error);
+            }
+
+            if (!EqualityComparer<T?>.Default.Equals(res.Value, default))
+            {
+                dict[key] = res.Value!;
+            }
+            else
+            {
+                var exists = await ExistsAsync(key, cancellationToken).ConfigureAwait(false);
+                if (exists.IsFailure)
+                {
+                    return Result<IReadOnlyDictionary<string, T>>.Failure(exists.Error);
+                }
+
+                if (exists.Value)
+                {
+                    dict[key] = res.Value!;
+                }
             }
         }
         return Result<IReadOnlyDictionary<string, T>>.Success(dict);
@@ -74,10 +97,10 @@ public interface ICacheProvider
     /// value is available.
     /// </returns>
     /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name="key"/> or <paramref name="factory"/> is <see langword="null"/>.
+    /// <paramref name="key"/> or <paramref name="factory"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// Propagated when <paramref name="cancellationToken"/> is cancelled. Never swallowed.
+    /// <paramref name="cancellationToken"/> is canceled before or during execution.
     /// </exception>
     Task<Result<T>> GetOrCreateAsync<T>(
         string key,
@@ -98,7 +121,7 @@ public interface ICacheProvider
     /// <returns>
     /// A <see cref="Result{T}"/> of <see cref="bool"/> indicating whether the set operation succeeded.
     /// </returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="key"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     Task<Result<bool>> SetAsync<T>(
         string key,
         T value,
@@ -111,20 +134,30 @@ public interface ICacheProvider
     /// <typeparam name="T">The type of the values to cache.</typeparam>
     /// <param name="items">The key-value pairs to store. Cannot be <see langword="null"/>.</param>
     /// <param name="options">Optional expiration and tag options.</param>
-    /// <param name="cancellationToken">Token to observe for cancellation requests.</param>
-    /// <returns>A <see cref="Result{T}"/> indicating whether all items were successfully set.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="items"/> is <see langword="null"/>.</exception>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests during the asynchronous operation.</param>
+    /// <returns>
+    /// A <see cref="Task{TResult}"/> representing the asynchronous operation. The result contains a
+    /// <see cref="Result{TValue}"/> with <see langword="true"/> if every entry was stored successfully,
+    /// <see langword="false"/> if any entry returned <see langword="false"/>, or the first failure encountered.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is <see langword="null"/>.</exception>
     async Task<Result<bool>> SetManyAsync<T>(
         IEnumerable<KeyValuePair<string, T>> items,
         CacheEntryOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(items);
+        cancellationToken.ThrowIfCancellationRequested();
         var allSuccess = true;
         foreach (var kvp in items)
         {
             var res = await SetAsync(kvp.Key, kvp.Value, options, cancellationToken).ConfigureAwait(false);
-            if (res.IsFailure || !res.Value)
+            if (res.IsFailure)
+            {
+                return res;
+            }
+
+            if (!res.Value)
             {
                 allSuccess = false;
             }
@@ -141,7 +174,7 @@ public interface ICacheProvider
     /// A <see cref="Result{T}"/> of <see cref="bool"/>: <see langword="true"/> if the entry existed and was removed;
     /// <see langword="false"/> if no entry was found for the key.
     /// </returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="key"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
     Task<Result<bool>> RemoveAsync(string key, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -150,10 +183,11 @@ public interface ICacheProvider
     /// <param name="keys">The collection of unique cache keys to remove. Cannot be <see langword="null"/>.</param>
     /// <param name="cancellationToken">Token to observe for cancellation requests.</param>
     /// <returns>A <see cref="Result{T}"/> containing the count of entries successfully removed.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="keys"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="keys"/> is <see langword="null"/>.</exception>
     async Task<Result<long>> RemoveManyAsync(IEnumerable<string> keys, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(keys);
+        cancellationToken.ThrowIfCancellationRequested();
         long removedCount = 0;
         foreach (var key in keys)
         {
@@ -163,7 +197,12 @@ public interface ICacheProvider
             }
 
             var res = await RemoveAsync(key, cancellationToken).ConfigureAwait(false);
-            if (res.IsSuccess && res.Value)
+            if (res.IsFailure)
+            {
+                return Result<long>.Failure(res.Error);
+            }
+
+            if (res.Value)
             {
                 removedCount++;
             }
@@ -184,7 +223,7 @@ public interface ICacheProvider
     /// Returns <see langword="true"/> even when no matching keys were found.
     /// </returns>
     /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="prefix"/> is <see langword="null"/>, empty, or whitespace.
+    /// <paramref name="prefix"/> is <see langword="null"/>, empty, or consists exclusively of white-space characters.
     /// </exception>
     Task<Result<bool>> RemoveByPrefixAsync(string prefix, CancellationToken cancellationToken = default);
 
@@ -197,9 +236,8 @@ public interface ICacheProvider
     /// A <see cref="Result{T}"/> containing <see langword="true"/> if the entry exists and is active;
     /// otherwise <see langword="false"/>.
     /// </returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="key"/> is <see langword="null"/>.</exception>
-    Task<Result<bool>> ExistsAsync(string key, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Result<bool>.Success(false));
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
+    Task<Result<bool>> ExistsAsync(string key, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Sets a new absolute expiration timeout for the specified key.

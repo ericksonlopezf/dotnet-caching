@@ -18,17 +18,45 @@ public interface ICacheInvalidator
     /// <param name="key">The cache key to evict.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>A Result indicating whether the entry existed and was evicted.</returns>
-    Task<Result<bool>> InvalidateAsync(string key, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Result<bool>.Success(true));
+    Task<Result<bool>> InvalidateAsync(string key, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Invalidates multiple cached entries by their keys.
+    /// Invalidates multiple cached entries by their keys, skipping null or whitespace entries.
     /// </summary>
-    /// <param name="keys">The collection of cache keys to evict.</param>
+    /// <param name="keys">The collection of cache keys to evict. Cannot be <see langword="null"/>.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>A Result containing the count of entries evicted.</returns>
-    Task<Result<long>> InvalidateManyAsync(IEnumerable<string> keys, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Result<long>.Success(0));
+    /// <returns>
+    /// A <see cref="Task{TResult}"/> representing the asynchronous operation. The result contains a
+    /// <see cref="Result{TValue}"/> with the number of entries evicted, or the first failure encountered.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="keys"/> is <see langword="null"/>.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> is canceled.</exception>
+    async Task<Result<long>> InvalidateManyAsync(IEnumerable<string> keys, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        cancellationToken.ThrowIfCancellationRequested();
+        long evicted = 0;
+        foreach (var key in keys)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                continue;
+            }
+
+            var res = await InvalidateAsync(key, cancellationToken).ConfigureAwait(false);
+            if (res.IsFailure)
+            {
+                return Result<long>.Failure(res.Error);
+            }
+
+            if (res.Value)
+            {
+                evicted++;
+            }
+        }
+
+        return Result<long>.Success(evicted);
+    }
 
     /// <summary>
     /// Invalidates all cached entries matching the specified key prefix.

@@ -7,6 +7,7 @@ using Xunit;
 
 namespace EricksonLopez.Caching.Tests;
 
+[Collection("SequentialTelemetryAndBenchmarks")]
 public sealed class CacheDiagnosticsTests
 {
     [Fact]
@@ -34,10 +35,16 @@ public sealed class CacheDiagnosticsTests
             activity!.OperationName.Should().Be("Cache get_or_create");
             activity.GetTagItem("cache.operation").Should().Be("get_or_create");
             activity.GetTagItem("cache.provider").Should().Be("memory");
-            activity.GetTagItem("cache.key").Should().Be("user:42");
+            activity.GetTagItem("cache.key").Should().Be("[redacted]");
         }
 
-        activities.ToArray().Should().Contain(a => a.OperationName == "Cache get_or_create" && a.GetTagItem("cache.key") as string == "user:42");
+        using (var optInActivity = CacheDiagnostics.StartActivity("get_or_create", "memory", "user:42", includeSensitiveKey: true))
+        {
+            optInActivity.Should().NotBeNull();
+            optInActivity!.GetTagItem("cache.key").Should().Be("user:42");
+        }
+
+        activities.ToArray().Should().Contain(a => a.OperationName == "Cache get_or_create" && a.GetTagItem("cache.key") as string == "[redacted]");
     }
 
     [Fact]

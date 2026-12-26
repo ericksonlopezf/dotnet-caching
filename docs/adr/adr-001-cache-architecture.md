@@ -31,7 +31,7 @@ We establish `EricksonLopez.Caching` as the foundational caching abstraction for
 - **Backend Protection**: Dual-scope stampede protection safeguards backend databases (e.g. PostgreSQL) from connection pool exhaustion and query storms during traffic spikes and cold restarts.
 - **Predictable Control Flow**: Using `Result<T>` forces consumers to explicitly handle cache unavailability without relying on expensive `try/catch` blocks.
 - **Keyspace Security**: Strict empty-prefix precondition guards prevent inadvertent complete cache deletions in multi-tenant environments.
-- **Unified API**: Seamlessly swap between Memory, Redis, and Hybrid implementations without changing consumer business logic.
+- **Unified API**: Swap between Memory, Redis, and Hybrid implementations without changing consumer business logic.
 
 ### Negative
 - **Lock Management Overhead**: Distributed locking incurs minimal Redis round-trips for cold keys, which is offset by the total prevention of expensive database queries.
@@ -40,4 +40,4 @@ We establish `EricksonLopez.Caching` as the foundational caching abstraction for
 - All application layers requiring caching must depend on `ICacheProvider` or `ITaggedCacheProvider`. Direct usage of raw `IMemoryCache` or `IDistributedCache` in application layers is prohibited.
 
 ---
-*Navigation: [ADR Index](./README.md) | Next: [ADR-002: Package Existence Justification](./adr-002-package-existence-justification.md) →*
+*Navigation: [ADR Index](./readme.md) | Next: [ADR-002: Package Existence Justification](./adr-002-package-existence-justification.md) →*

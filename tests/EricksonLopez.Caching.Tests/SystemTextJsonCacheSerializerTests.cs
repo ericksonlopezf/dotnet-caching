@@ -87,7 +87,7 @@ public sealed class SystemTextJsonCacheSerializerTests
     }
 
     [Fact]
-    public void CustomOptions_AreRespectedDuringSerialization()
+    public void SerializeAndDeserialize_WithCustomOptions_RespectsConfiguredOptions()
     {
         var options = new JsonSerializerOptions
         {
@@ -103,7 +103,7 @@ public sealed class SystemTextJsonCacheSerializerTests
     }
 
     [Fact]
-    public void Implements_ICacheSerializerContract()
+    public void SystemTextJsonCacheSerializer_Instance_ImplementsICacheSerializerContract()
     {
         var serializer = SystemTextJsonCacheSerializer.Default;
 

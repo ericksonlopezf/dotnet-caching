@@ -1,4 +1,4 @@
-# Copyright © Erickson Lopez. MIT License.
+# Copyright (c) Erickson Lopez. MIT License.
 <#
 .SYNOPSIS
     Detects which packages are affected by a Git diff (e.g. Pull Request vs main).
@@ -25,12 +25,14 @@ $packageMap = [ordered]@{
     "Core" = @{
         patterns = @("src/EricksonLopez.Caching/", "tests/EricksonLopez.Caching.Tests/")
         config = "stryker-config.json"
+        workingDir = "tests/EricksonLopez.Caching.Tests"
         outputDir = "StrykerOutput/core"
         artifact = "stryker-report-core"
     }
     "Redis" = @{
         patterns = @("src/EricksonLopez.Caching.Redis/", "tests/EricksonLopez.Caching.Redis.Tests/")
         config = "stryker-redis-config.json"
+        workingDir = "tests/EricksonLopez.Caching.Redis.Tests"
         outputDir = "StrykerOutput/redis"
         artifact = "stryker-report-redis"
     }
@@ -117,6 +119,7 @@ foreach ($pkg in $packageMap.Keys) {
         $matrixInclude += [ordered]@{
             name = $pkg
             config = $info.config
+            "working-dir" = $info.workingDir
             "output-dir" = $info.outputDir
             "artifact-name" = $info.artifact
         }

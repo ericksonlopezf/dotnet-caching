@@ -13,10 +13,13 @@ public sealed class HybridCacheEntryOptions : CacheEntryOptions
 
     /// <summary>
     /// Gets or sets an optional duration relative to now specifically for the L1 local in-memory cache.
-    /// When <see langword="null"/>, falls back to <see cref="CacheEntryOptions.AbsoluteExpirationRelativeToNow"/>.
     /// </summary>
+    /// <value>
+    /// A positive <see cref="TimeSpan"/> not exceeding <see cref="CacheEntryOptions.MaxAllowedDuration"/>, or <see langword="null"/>
+    /// to fall back to <see cref="CacheEntryOptions.AbsoluteExpirationRelativeToNow"/>. The default value is <see langword="null"/>.
+    /// </value>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when value is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="CacheEntryOptions.MaxAllowedDuration"/>.
+    /// Assigned value is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="CacheEntryOptions.MaxAllowedDuration"/>.
     /// </exception>
     public TimeSpan? LocalCacheDuration
     {
@@ -33,10 +36,13 @@ public sealed class HybridCacheEntryOptions : CacheEntryOptions
 
     /// <summary>
     /// Gets or sets an optional duration relative to now specifically for the L2 distributed cache.
-    /// When <see langword="null"/>, falls back to <see cref="CacheEntryOptions.AbsoluteExpirationRelativeToNow"/>.
     /// </summary>
+    /// <value>
+    /// A positive <see cref="TimeSpan"/> not exceeding <see cref="CacheEntryOptions.MaxAllowedDuration"/>, or <see langword="null"/>
+    /// to fall back to <see cref="CacheEntryOptions.AbsoluteExpirationRelativeToNow"/>. The default value is <see langword="null"/>.
+    /// </value>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when value is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="CacheEntryOptions.MaxAllowedDuration"/>.
+    /// Assigned value is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="CacheEntryOptions.MaxAllowedDuration"/>.
     /// </exception>
     public TimeSpan? DistributedCacheDuration
     {
@@ -58,7 +64,7 @@ public sealed class HybridCacheEntryOptions : CacheEntryOptions
     /// <param name="distributedDuration">Duration for the L2 distributed cache.</param>
     /// <returns>Configured <see cref="HybridCacheEntryOptions"/> instance.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when either duration is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="CacheEntryOptions.MaxAllowedDuration"/>.
+    /// <paramref name="localDuration"/> or <paramref name="distributedDuration"/> is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="CacheEntryOptions.MaxAllowedDuration"/>.
     /// </exception>
     public static HybridCacheEntryOptions FromDurations(TimeSpan localDuration, TimeSpan distributedDuration) =>
         new()

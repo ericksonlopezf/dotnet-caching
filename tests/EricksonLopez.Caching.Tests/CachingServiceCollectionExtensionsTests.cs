@@ -12,7 +12,7 @@ namespace EricksonLopez.Caching.Tests;
 public sealed class CachingServiceCollectionExtensionsTests
 {
     [Fact]
-    public void AddMemoryCacheProvider_RegistersSingletonCacheProvider()
+    public void AddMemoryCacheProvider_WhenCalled_RegistersSingletonCacheProvider()
     {
         var services = new ServiceCollection();
         services.AddMemoryCacheProvider();
@@ -29,7 +29,7 @@ public sealed class CachingServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public void AddCacheInvalidator_RegistersScopedCacheInvalidator()
+    public void AddCacheInvalidator_WhenCalled_RegistersScopedCacheInvalidator()
     {
         var services = new ServiceCollection();
         services.AddMemoryCacheProvider();
@@ -63,7 +63,7 @@ public sealed class CachingServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public void AddHybridCache_RegistersHybridCacheProvider()
+    public void AddHybridCache_WhenCalled_RegistersHybridCacheProvider()
     {
         var services = new ServiceCollection();
         services.AddHybridCache(

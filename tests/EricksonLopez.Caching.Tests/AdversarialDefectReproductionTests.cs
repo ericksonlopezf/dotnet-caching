@@ -38,13 +38,14 @@ public sealed class AdversarialDefectReproductionTests
         var tagKeysDict = tagKeysField!.GetValue(provider) as IDictionary;
         tagKeysDict.Should().NotBeNull();
 
+        // In fixed DEF-07 implementation, empty tagB bucket is pruned from _tagKeys
         var hasTagB = tagKeysDict!.Contains("tagB");
-        hasTagB.Should().BeTrue();
-        var tagBBucket = tagKeysDict["tagB"] as IDictionary;
-        tagBBucket.Should().NotBeNull();
-
-        // Check if key is still in tagB's bucket:
-        var isLeakedInTagB = tagBBucket!.Contains(key);
+        var isLeakedInTagB = false;
+        if (hasTagB)
+        {
+            var tagBBucket = tagKeysDict["tagB"] as IDictionary;
+            isLeakedInTagB = tagBBucket != null && tagBBucket.Contains(key);
+        }
 
         // Step 4: Re-insert the same key with an unrelated tagC (e.g. key is re-used or updated)
         await provider.SetWithTagsAsync(key, "NewOrderDataWithTagC", ["tagC"]);
@@ -61,10 +62,18 @@ public sealed class AdversarialDefectReproductionTests
     }
 
     [Fact]
-    public void Defect_TenantPartitionedOptions_TypeSlicing_VerifiedRemediation()
+    public async Task Defect_TenantPartitionedOptions_TypeSlicing_VerifiedRemediation()
     {
         // Arrange
         var underlying = Substitute.For<ICacheProvider>();
+        CacheEntryOptions? capturedOptions = null;
+        underlying.SetAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Do<CacheEntryOptions?>(o => capturedOptions = o),
+                Arg.Any<System.Threading.CancellationToken>())
+            .Returns(Result<bool>.Success(true));
+
         var partitioned = new TenantPartitionedCacheProvider(underlying, () => "tenant_test");
 
         var hybridOptions = new HybridCacheEntryOptions
@@ -74,20 +83,18 @@ public sealed class AdversarialDefectReproductionTests
             Tags = ["catalog_tag"]
         };
 
-        // Act - inspect PartitionOptions via reflection
-        var partitionOptionsMethod = typeof(TenantPartitionedCacheProvider)
-            .GetMethod("PartitionOptions", BindingFlags.NonPublic | BindingFlags.Instance);
-
-        var resultOptions = partitionOptionsMethod!.Invoke(partitioned, [hybridOptions]) as CacheEntryOptions;
+        // Act - exercise public SetAsync options partitioning
+        await partitioned.SetAsync("item:1", "payload", hybridOptions);
 
         // Assert - VERIFIED REMEDIATION: The resulting options retains HybridCacheEntryOptions with local & distributed durations intact!
-        resultOptions.Should().NotBeNull();
-        (resultOptions is HybridCacheEntryOptions).Should().BeTrue(
-            "VERIFIED REMEDIATION: PartitionOptions preserves HybridCacheEntryOptions when Tags are present");
+        capturedOptions.Should().NotBeNull();
+        (capturedOptions is HybridCacheEntryOptions).Should().BeTrue(
+            "VERIFIED REMEDIATION: TenantPartitionedCacheProvider preserves HybridCacheEntryOptions when Tags are present");
 
-        var hybridResult = (HybridCacheEntryOptions)resultOptions!;
+        var hybridResult = (HybridCacheEntryOptions)capturedOptions!;
         hybridResult.LocalCacheDuration.Should().Be(TimeSpan.FromSeconds(30));
         hybridResult.DistributedCacheDuration.Should().Be(TimeSpan.FromHours(2));
+        hybridResult.Tags.Should().Equal(["tenant:tenant_test:tag:catalog_tag"]);
     }
 
     [Fact]
@@ -165,6 +172,59 @@ public sealed class AdversarialDefectReproductionTests
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().Be("MemberData",
             "VERIFIED REMEDIATION: Key overwritten with new tags must disassociate from prior tags to prevent phantom eviction");
+    }
+
+    [Fact]
+    public async Task Defect_DEF04_TenantDelimiter_HomographCollision_UriEncodingPreventsCollision()
+    {
+        // Arrange
+        var memory = new MemoryCacheProvider(_timeProvider);
+        string currentTenant = "alpha:admin";
+        var partitioned = new TenantPartitionedCacheProvider(memory, () => currentTenant);
+
+        // Tenant A ("alpha:admin") sets "profile"
+        await partitioned.SetAsync("profile", "Data_Tenant_Colon");
+
+        // Tenant B ("alpha%3Aadmin" - homograph attempting injection) queries "profile"
+        currentTenant = "alpha%3Aadmin";
+        var tenantBRead = await partitioned.GetAsync<string>("profile");
+
+        // Assert: Tenant B must NOT see Tenant A's data because %3A is encoded to %253A
+        tenantBRead.IsSuccess.Should().BeTrue();
+        tenantBRead.Value.Should().BeNull("Homograph tenant ID 'alpha%3Aadmin' must not collide with 'alpha:admin'");
+
+        // Tenant B writes its own distinct data
+        await partitioned.SetAsync("profile", "Data_Tenant_Escaped");
+
+        // Switch back to Tenant A
+        currentTenant = "alpha:admin";
+        var tenantARead = await partitioned.GetAsync<string>("profile");
+        tenantARead.IsSuccess.Should().BeTrue();
+        tenantARead.Value.Should().Be("Data_Tenant_Colon", "Tenant A's data must remain intact and uncorrupted");
+    }
+
+    [Fact]
+    public async Task Defect_DEF07_MemoryCacheProvider_EmptyTagBuckets_PrunedImmediatelyWithoutSweep()
+    {
+        // Arrange
+        var provider = new MemoryCacheProvider(_timeProvider);
+        const string uniqueTag = "ephemeral_order_tag_xyz";
+        const string uniqueKey = "order:unique:456";
+
+        await provider.SetWithTagsAsync(uniqueKey, "OrderPayload", [uniqueTag]);
+
+        var tagKeysField = typeof(MemoryCacheProvider).GetField("_tagKeys", BindingFlags.NonPublic | BindingFlags.Instance);
+        var tagKeysDict = tagKeysField!.GetValue(provider) as IDictionary;
+        tagKeysDict.Should().NotBeNull();
+        tagKeysDict!.Contains(uniqueTag).Should().BeTrue("Tag must exist after insertion");
+
+        // Act: remove the key explicitly - DO NOT call RemoveExpiredEntries()
+        var removeRes = await provider.RemoveAsync(uniqueKey);
+        removeRes.IsSuccess.Should().BeTrue();
+
+        // Assert: VERIFIED REMEDIATION (DEF-07): Empty tag bucket is pruned immediately without needing sweep!
+        tagKeysDict.Contains(uniqueTag).Should().BeFalse(
+            "VERIFIED REMEDIATION (DEF-07): RemoveKeyFromTags immediately removes empty tag bucket from _tagKeys");
     }
 }
 

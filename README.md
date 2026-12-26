@@ -1,20 +1,20 @@
 # EricksonLopez.Caching
 
-High-throughput, multi-tier caching engine with dual-scope stampede protection, tag-based invalidation, and Native AOT-compliant core for .NET.
+High-throughput, multi-tier caching engine with dual-scope stampede protection, tag-based invalidation, and Native AOT-compatible core (`Partial` via `EX-AOT-PARTIAL`) for .NET 10.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/ericksonlopezf/dotnet-caching/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/ericksonlopezf/dotnet-caching/actions)
-[![Coverage](https://img.shields.io/badge/Coverage-99.0%25-brightgreen?style=for-the-badge&logo=codecov&logoColor=white)](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/testing-roadmap.md)
-[![Quality Gate](https://img.shields.io/badge/Quality_Gate-Passed-brightgreen?style=for-the-badge&logo=sonarqube&logoColor=white)](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/testing-roadmap.md)
-[![Mutation Score](https://img.shields.io/badge/Mutation_Score-100%25-brightgreen?style=for-the-badge&logo=stryker&logoColor=white)](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/testing-roadmap.md)
+[![Coverage](https://img.shields.io/badge/Coverage-99.3%25-brightgreen?style=for-the-badge&logo=codecov&logoColor=white)](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/validation-report.md)
+[![Quality Gate](https://img.shields.io/badge/Quality_Gate-Passed-brightgreen?style=for-the-badge&logo=sonarqube&logoColor=white)](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/validation-report.md)
+[![Mutation Score](https://img.shields.io/badge/Mutation_Score-95.5%25-green?style=for-the-badge&logo=stryker&logoColor=white)](https://github.com/ericksonlopezf/dotnet-caching/blob/main/stryker-config.json)
 [![NuGet](https://img.shields.io/nuget/v/EricksonLopez.Caching?style=for-the-badge&logo=nuget&logoColor=white&color=512BD4)](https://www.nuget.org/packages/EricksonLopez.Caching)
 [![NuGet Downloads](https://img.shields.io/nuget/dt/EricksonLopez.Caching?style=for-the-badge&logo=nuget&logoColor=white&color=004880)](https://www.nuget.org/packages/EricksonLopez.Caching)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://github.com/ericksonlopezf/dotnet-caching/blob/main/LICENSE)
-[![.NET](https://img.shields.io/badge/.NET_8_%7C_9_%7C_10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
-[![NativeAOT](https://img.shields.io/badge/NativeAOT-Compatible-brightgreen?style=for-the-badge)](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot)
+[![.NET](https://img.shields.io/badge/.NET_10_LTS-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
+[![NativeAOT](https://img.shields.io/badge/NativeAOT-Partial_(Core_100%25)-yellowgreen?style=for-the-badge)](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot)
 
 ---
 
-**`EricksonLopez.Caching`** is an enterprise-grade caching engine designed for modern **.NET 8, .NET 9, and .NET 10** microservices and high-concurrency multi-tenant platforms. It eliminates cache stampedes (thundering herd problem), prevents unhandled infrastructure exceptions from crashing domain workflows via functional `Result<T>` control flow, and safeguards multi-tenant backends (such as PostgreSQL) with atomic tag invalidation and guarded prefix evictions. With dual-scope single-flight synchronization (keyed `SemaphoreSlim` in L1 local memory and atomic Redis `SETNX` lock leases with Lua scripts in L2), 100% Native AOT compliance, tiered TTL coordination, and in-box OpenTelemetry instrumentation, it delivers deterministic performance under massive parallel load.
+**`EricksonLopez.Caching`** is a multi-tier caching engine for **.NET 10 LTS** (`net10.0`) microservices and concurrent multi-tenant workloads. It prevents cache stampedes (thundering herd), eliminates unhandled infrastructure exceptions from domain workflows via `Result<T>` return paths, and guards multi-tenant backends with atomic tag invalidation and prefix evictions. With dual-scope single-flight synchronization (keyed `SemaphoreSlim` in L1 memory and atomic Redis `SETNX` lock leases with Lua scripts in L2), a reflection-free Native AOT-compatible core (`Partial` overall via `EX-AOT-PARTIAL`), tiered TTL coordination, and OpenTelemetry instrumentation, it maintains deterministic bounds under concurrent load.
 
 ---
 
@@ -26,7 +26,7 @@ High-throughput, multi-tier caching engine with dual-scope stampede protection, 
 - [Key Features](#-key-features)
 - [Ecosystem](#-ecosystem)
 - [Documentation](#-documentation)
-  - [Interactive Showcase (Levels 00 to 08)](#-step-by-step-interactive-showcase-levels-00-to-08)
+  - [Step-by-Step Interactive Showcase (Samples: Levels 00 to 11)](#-step-by-step-interactive-showcase-samples-levels-00-to-11)
   - [Technical Reference & Architecture Guides](#-technical-reference--architecture-guides)
 - [Installation](#-installation)
   - [Core Package (Required)](#core-package-required)
@@ -52,19 +52,20 @@ High-throughput, multi-tier caching engine with dual-scope stampede protection, 
   - [OpenTelemetry & Metrics Instrumentation](#opentelemetry--metrics-instrumentation)
   - [Zero-Allocation High-Performance Structured Logging](#zero-allocation-high-performance-structured-logging)
 - [Testing & Quality](#-testing--quality)
-  - [Multi-Targeting Test Suite Execution](#multi-targeting-test-suite-execution)
+  - [Test Suite Execution](#test-suite-execution)
   - [Deterministic Time Testing with TimeProvider](#deterministic-time-testing-with-timeprovider)
-  - [Architectural Fitness Functions (NetArchTest)](#architectural-fitness-functions-netarchtest)
+  - [Architectural Fitness Functions (System.Reflection)](#architectural-fitness-functions-systemreflection)
   - [Certified Coverage & Stryker Mutation Testing](#certified-coverage--stryker-mutation-testing)
 - [Performance Benchmarks](#-performance-benchmarks)
-  - [Operation Throughput & Allocation Profile](#operation-throughput--allocation-profile)
-  - [Latency & Stampede Protection Under Contention](#latency--stampede-protection-under-contention)
+  - [Verified Allocation & Fast-Path Profile](#verified-allocation--fast-path-profile)
+  - [Stampede Protection Under Contention](#stampede-protection-under-contention)
 - [Compatibility & Technical Matrix](#-compatibility--technical-matrix)
   - [Target Framework & Runtime Support](#target-framework--runtime-support)
   - [Error Taxonomy & Functional Result Mapping](#error-taxonomy--functional-result-mapping)
 - [Architecture & Design Principles](#-architecture--design-principles)
   - [Multi-Tier Read Flow & Stampede Resolution](#multi-tier-read-flow--stampede-resolution)
   - [Cache Entry Lifecycle & Fail-Safe State Machine](#cache-entry-lifecycle--fail-safe-state-machine)
+  - [Distributed Caching Guarantees](#distributed-caching-guarantees)
 - [Best Practices & Anti-Patterns](#-best-practices--anti-patterns)
 - [Troubleshooting & Common Pitfalls](#-troubleshooting--common-pitfalls)
   - [1. ArgumentException: Invalid Cache Prefix or Tag](#1-argumentexception-invalid-cache-prefix-or-tag)
@@ -95,7 +96,7 @@ High-throughput, multi-tier caching engine with dual-scope stampede protection, 
 - **Railway-Oriented Functional Control Flow**: Every API returns `Result<T>` or `Result<bool>` (via `EricksonLopez.Result`). Network interruptions, timeouts, and cache misses never throw raw infrastructure exceptions; failure modes are explicit, typed, and composable.
 - **Strict Precondition Guarding**: Prefix and tag invalidation strictly rejects `null`, empty, or whitespace inputs (`ArgumentException.ThrowIfNullOrWhiteSpace`), preventing inadvertent whole-cache purges at compile and runtime boundaries.
 - **Coordinated Tiered Expiration (`HybridCacheEntryOptions`)**: Decouples local L1 memory TTL from distributed L2 Redis TTL, enabling ultra-fast in-process reads with long-term distributed durability and automatic L2-to-L1 promotion.
-- **100% Native AOT Compliance**: Reflection-free core architecture with pluggable `ICacheSerializer` abstraction, fully validated across `.NET 8`, `.NET 9`, and `.NET 10` with zero trimmer warnings.
+- **Native AOT-Compatible Core (`Partial` Overall)**: Reflection-free core providers (`MemoryCacheProvider`, `HybridCacheProvider`, `TenantPartitionedCacheProvider`, `RedisCacheProvider`) with pluggable `ICacheSerializer` abstraction, validated on `.NET 10 LTS` (`net10.0`) (`EX-AOT-PARTIAL` applies only to the `AddMicrosoftHybridCache()` reflection fallback and `SystemTextJsonCacheSerializer.Default`).
 
 ---
 
@@ -107,7 +108,7 @@ High-throughput, multi-tier caching engine with dual-scope stampede protection, 
 - 🏷️ **Multi-Key Tagged Invalidation (`ITaggedCacheProvider`)**: Group and atomically evict disparate cache projections using domain tags, powered by non-blocking Redis Lua scripts (`SMEMBERS` + `UNLINK`) and thread-safe concurrent memory indices.
 - 🚫 **Precondition Safety**: Hardened against disastrous whole-cache wipeouts by rejecting empty or whitespace prefixes and tags with `ArgumentException.ThrowIfNullOrWhiteSpace`.
 - 🔄 **Fail-Safe Stale Serving (`FailSafeMaxStale`)**: Resilient fallback that serves expired cache entries within a configurable stale window if the underlying database factory fails.
-- 🔌 **Pluggable & AOT-Safe Serialization (`ICacheSerializer`)**: Comes with `SystemTextJsonCacheSerializer` supporting source-generated `JsonSerializerContext` for 100% reflection-free Native AOT execution.
+- 🔌 **Pluggable & AOT-Safe Serialization (`ICacheSerializer`)**: Comes with `SystemTextJsonCacheSerializer` supporting source-generated `JsonSerializerContext` for reflection-free Native AOT execution (`EX-AOT-PARTIAL` applies when falling back to `SystemTextJsonCacheSerializer.Default` or `AddMicrosoftHybridCache()` without a context).
 - 🔁 **Self-Contained Transient Resilience**: Built-in exponential backoff and retry loop for transient Redis socket disconnects, governed by `MaxRetries` and `RetryDelay`, with zero external dependencies.
 - 📊 **In-Box OpenTelemetry Observability**: Native metric instrumentation via `System.Diagnostics.Metrics` (`Meter`: `"EricksonLopez.Caching"`) tracking hits, misses, stampedes prevented, evictions, and infrastructure errors.
 - 📝 **Zero-Allocation Structured Logging**: High-performance logging utilizing compile-time `[LoggerMessage]` source generation for zero garbage collection overhead.
@@ -125,35 +126,49 @@ High-throughput, multi-tier caching engine with dual-scope stampede protection, 
 
 ## 📚 Documentation
 
-> 🌐 **Official Documentation Hub:** [https://github.com/ericksonlopezf/dotnet-caching/tree/main/docs](https://github.com/ericksonlopezf/dotnet-caching/tree/main/docs)
+> 🌐 **Official Portal & Landing:** [ericksonlopez.dev/libraries/caching](https://ericksonlopez.dev/libraries/caching/) · [Conceptual Docs](https://ericksonlopez.dev/docs/caching/) · [API Reference](https://ericksonlopez.dev/api-reference/caching/)  
+> 📚 **Repository Documentation Hub:** [`docs/`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/readme.md)
 
-### 🎓 Step-by-Step Interactive Showcase (Levels 00 to 08)
+### 🎓 Step-by-Step Interactive Showcase (Samples: Levels 00 to 11)
 
-| Level | Topic | Description |
+The repository provides a 12-level runnable C# showcase under [`samples/EricksonLopez.Caching.Showcase`](https://github.com/ericksonlopezf/dotnet-caching/tree/main/samples/EricksonLopez.Caching.Showcase) (alongside supporting narrative guides in [`docs/showcase/`](https://github.com/ericksonlopezf/dotnet-caching/tree/main/docs/showcase)). Run the non-interactive showcase end-to-end (completes locally in < 1 second with zero external dependencies):
+
+```bash
+dotnet run --project samples/EricksonLopez.Caching.Showcase/EricksonLopez.Caching.Showcase.csproj -c Release -- --all
+```
+
+| Level | Topic | Reference |
 |---|---|---|
-| [**Level 00**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/architectural-justification.md) | **Architecture & Philosophy** | Core architectural foundations, multi-tenant backend protection, and invariant guarantees |
-| [**Level 01**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/quick-start.md) | **Getting Started & Primitives** | Fundamental setup, `ICacheProvider` operations, and basic usage |
-| [**Level 02**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/api-reference.md) | **API Reference & Core Contracts** | Deep dive into public interfaces, method signatures, return types, and exceptions |
-| [**Level 03**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/api-inventory.md) | **Complete API Inventory** | Comprehensive catalog of all types, properties, options, and DI extension methods |
-| [**Level 04**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/functional-map.md) | **Functional Flow & State Machine** | Architectural diagrams, cache lifecycle transitions, and single-flight execution |
-| [**Level 05**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/cookbook.md) | **Production Cookbook & Recipes** | Ready-to-use production recipes covering hybrid caching, fail-safe stale, and bulk operations |
-| [**Level 06**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/best-practices.md) | **Best Practices & Invariants** | Architectural guidelines, high-throughput patterns, and anti-pattern avoidance |
-| [**Level 07**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/faq.md) | **FAQ & Operational Troubleshooting** | Solutions for distributed timeouts, Redis reconnections, and Native AOT compilation |
-| [**Level 08**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/validation-report.md) | **Quality & Verification Report** | Empirical validation checklist, 100% public API test coverage, and benchmark parity |
+| **Level 00** | **Conceptual & Invariant Foundation** | [`Level00_Conceptual.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level00_Conceptual.cs) · [Architectural Justification](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/architectural-justification.md) |
+| **Level 01** | **Quick Start** | [`Level01_QuickStart.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level01_QuickStart.cs) · [Quick Start Guide](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/quick-start.md) |
+| **Level 02** | **Configuration, Guards & AOT Serialization** | [`Level02_Configuration.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level02_Configuration.cs) · [API Inventory](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/api-inventory.md) |
+| **Level 03** | **Real-World Use Cases & Stampede Protection** | [`Level03_RealWorldUseCases.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level03_RealWorldUseCases.cs) · [Cookbook](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/cookbook.md) |
+| **Level 04** | **Hybrid, MicrosoftHybrid & Multi-Tenant Integration** | [`Level04_AdvancedIntegration.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level04_AdvancedIntegration.cs) · [Functional Map](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/functional-map.md) |
+| **Level 05** | **Processing Mechanics, Fail-Safe & Compaction** | [`Level05_Processing.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level05_Processing.cs) · [Architecture Guide](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/architecture.md) |
+| **Level 06** | **Fault Models, Error Handling & Recovery** | [`Level06_ErrorHandling.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level06_ErrorHandling.cs) · [Troubleshooting](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/troubleshooting.md) |
+| **Level 07** | **Scalability, Batching & `IBufferDistributedCache`** | [`Level07_Scalability.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level07_Scalability.cs) · [Performance Profile](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/performance.md) |
+| **Level 08** | **Custom Extensibility & OpenTelemetry Diagnostics** | [`Level08_Customization.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level08_Customization.cs) · [API Reference](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/api-reference.md) |
+| **Level 09** | **Dependency Injection & Satellite Adapters** | [`Level09_DependencyInjection.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level09_DependencyInjection.cs) · [Getting Started](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/getting-started.md) |
+| **Level 10** | **Enterprise Reference Architecture** | [`Level10_EnterpriseArchitecture.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level10_EnterpriseArchitecture.cs) · [Best Practices](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/best-practices.md) |
+| **Level 11** | **Comprehensive 100% API Coverage Gate** | [`Level11_ComprehensiveApiCoverage.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/samples/EricksonLopez.Caching.Showcase/Levels/Level11_ComprehensiveApiCoverage.cs) · [Validation Report](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/validation-report.md) |
 
 ### 📖 Technical Reference & Architecture Guides
 
+- [**Getting Started**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/getting-started.md) · [**Quickstart**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/quickstart.md) — Installation, DI setup, and core `Result<T>` cache patterns.
+- [**Architecture Guide**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/architecture.md) · [**Functional Map**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/functional-map.md) — Archetype II transition pipeline, 5 formal invariant axes, and Mermaid architecture diagrams.
+- [**Cookbook**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/cookbook.md) · [**API Reference**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/api-reference.md) · [**API Inventory**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/api-inventory.md) — Production recipes, 12-section Microsoft Learn API reference, and 9-column AST inventory.
+- [**Best Practices**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/best-practices.md) · [**Performance**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/performance.md) · [**Troubleshooting**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/troubleshooting.md) · [**FAQ**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/faq.md) — Operational tuning, BenchmarkDotNet profiles, and common error remediation.
 - [**Architectural Justification & Invariants**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/architectural-justification.md) — Multi-tenant backend protection, the 5 core invariants, and why BCL caching primitives are insufficient.
-- [**Architectural Decision Records (ADRs)**](https://github.com/ericksonlopezf/dotnet-caching/tree/main/docs/adr) — Canonical catalog of 6 ADRs covering memory caching, Redis stampede leases, tag invalidation, and boundary decoupling:
+- [**Architectural Decision Records (ADRs)**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/readme.md) — Canonical catalog of 6 ADRs covering memory caching, Redis stampede leases, tag invalidation, and boundary decoupling:
   - [ADR-001: Core Cache Architecture & Functional Invariants](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/adr-001-cache-architecture.md)
   - [ADR-002: Package Existence & Invariant Justification](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/adr-002-package-existence-justification.md)
   - [ADR-003: Distributed Stampede Protection Strategy](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/adr-003-distributed-stampede-protection.md)
   - [ADR-004: L1/L2 TTL Separation and Graceful Degradation](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/adr-004-l1-l2-ttl-separation.md)
   - [ADR-005: Tag-Based Invalidation Strategy](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/adr-005-tag-based-invalidation.md)
   - [ADR-006: Exclusion of Redis Pub/Sub Backplane from Core](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/adr-006-backplane-excluded-from-core.md)
-- [**Competitive Parity Audit**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/competitive-parity-audit.md) — Exhaustive comparative analysis against .NET 9 `HybridCache`, `FusionCache`, and `EasyCaching`.
-- [**Product Strategy & Prioritization**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/product-strategy.md) — Feature prioritization matrix, opportunity mapping, roadmap phases, and architectural scope boundaries.
-- [**Framework Testing Roadmap & Quality Gate**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/testing-roadmap.md) — Authoritative single source of truth for 99.0% line coverage, 100% effective mutation score, and NetArchTest fitness rules.
+- [**v2.0.0 Migration Guide (`ADR-050` & Breaking Changes)**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/migration-v2.md) — Upgrade steps from `v1.0.0` to `v2.0.0`, including `MicrosoftHybridCacheProvider` and `RedisDistributedCache`.
+- [**Quality & Verification Report**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/validation-report.md) — Empirical validation checklist, 100% Showcase AST coverage, and compliance gates.
+- [**CI/CD & Quality Gates**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/cicd.md) — GitHub Actions workflows, Stryker.NET (`≥ 95%`), Sigstore provenance, and NuGet OIDC publishing.
 - [**Release Changelog**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/CHANGELOG.md) — Full semver release history and migration guides.
 
 ---
@@ -187,6 +202,8 @@ dotnet add package EricksonLopez.Caching.Redis
 Protect high-throughput operations from stampedes by invoking `GetOrCreateAsync`. Concurrent requests for cold keys execute the factory delegate exactly once:
 
 ```csharp
+using System;
+using System.Threading.Tasks;
 using EricksonLopez.Caching;
 using EricksonLopez.Result;
 
@@ -214,6 +231,7 @@ if (result.IsSuccess)
 Configure local in-memory caching (L1) with short TTL alongside a distributed Redis cache (L2) with longer TTL:
 
 ```csharp
+using System;
 using EricksonLopez.Caching;
 
 // 30 seconds in local memory (ultra-fast RAM), 2 hours in Redis (cluster persistence)
@@ -232,23 +250,39 @@ var result = await hybridCache.GetOrCreateAsync(
 Associate cache entries with domain tags and invalidate all related denormalized projections in one atomic operation:
 
 ```csharp
+using System;
+using System.Threading;
+using System.Threading.Tasks;
 using EricksonLopez.Caching;
+using Microsoft.Extensions.DependencyInjection;
 
-ITaggedCacheProvider taggedCache = ...;
+public static class TaggingExamples
+{
+    public static async Task ExampleAsync(
+        IServiceProvider serviceProvider,
+        OrderSummary orderSummary,
+        InvoiceData invoiceData,
+        CancellationToken ct)
+    {
+        ITaggedCacheProvider taggedCache = serviceProvider.GetRequiredService<ITaggedCacheProvider>();
 
-// Cache individual projections associated with domain tags
-await taggedCache.SetWithTagsAsync(
-    key: "order:1042:summary",
-    value: orderSummary,
-    tags: ["order:1042", "customer:883", "tenant:east"]);
+        // Cache individual projections associated with domain tags
+        await taggedCache.SetWithTagsAsync(
+            key: "order:1042:summary",
+            value: orderSummary,
+            tags: ["order:1042", "customer:883", "tenant:east"],
+            cancellationToken: ct);
 
-await taggedCache.SetWithTagsAsync(
-    key: "order:1042:invoice",
-    value: invoiceData,
-    tags: ["order:1042", "customer:883"]);
+        await taggedCache.SetWithTagsAsync(
+            key: "order:1042:invoice",
+            value: invoiceData,
+            tags: ["order:1042", "customer:883"],
+            cancellationToken: ct);
 
-// When order 1042 is updated, invalidate all its projections atomically:
-var evictResult = await taggedCache.RemoveByTagAsync("order:1042");
+        // When order 1042 is updated, invalidate all its projections atomically:
+        var evictResult = await taggedCache.RemoveByTagAsync("order:1042", ct);
+    }
+}
 ```
 
 ### 4. Scoped Invalidation in Application Handlers
@@ -256,6 +290,8 @@ var evictResult = await taggedCache.RemoveByTagAsync("order:1042");
 Inject `ICacheInvalidator` into application command handlers to keep domain write paths decoupled from cache storage internals:
 
 ```csharp
+using System.Threading;
+using System.Threading.Tasks;
 using EricksonLopez.Caching;
 using EricksonLopez.Result;
 
@@ -276,6 +312,7 @@ public class UpdateTenantCommandHandler(ICacheInvalidator cacheInvalidator, ITen
 Tolerate downstream database failures by allowing the cache to serve expired entries within a defined stale grace window:
 
 ```csharp
+using System;
 using EricksonLopez.Caching;
 
 // 5 minutes fresh TTL; if database factory fails thereafter, serve stale data for up to 1 hour
@@ -316,32 +353,60 @@ public async Task<Result<ProductCatalogView>> GetCatalogViewAsync(string categor
 
 ### Use Case 2: Multi-Tenant Key Isolation with Scoped Prefix Eviction
 
-Multi-tenant architectures require isolating keyspaces and purging an entire tenant's cached data upon tenant configuration updates, subscription changes, or compliance data purges:
+Multi-tenant architectures require isolating keyspaces so tenants can never read or poison another tenant's cache entries. `TenantPartitionedCacheProvider` wraps any `ICacheProvider` / `ITaggedCacheProvider` and automatically prefixes keys (`tenant:{sanitizedTenantId}:{key}`) and tags (`tenant:{sanitizedTenantId}:tag:{tag}`), resolving the active tenant ID once per operation:
 
 ```csharp
+using EricksonLopez.Caching;
+using EricksonLopez.Result;
+
+// Wrap your underlying provider with TenantPartitionedCacheProvider:
+var tenantCache = new TenantPartitionedCacheProvider(
+    innerProvider: hybridCache,
+    tenantIdResolver: () => tenantContextAccessor.Current?.TenantId?.Value);
+
+// Automatically stored under "tenant:acme-corp:settings:billing"
+await tenantCache.SetAsync("settings:billing", billingConfig);
+
+// Purge an entire tenant's cached data upon subscription changes or compliance purges:
 public async Task<Result<bool>> PurgeTenantCacheAsync(string tenantId, CancellationToken ct)
 {
     // ArgumentException.ThrowIfNullOrWhiteSpace guarantees tenantId cannot be empty or whitespace
-    return await _cacheInvalidator.InvalidateByPrefixAsync($"tenant:{tenantId}:", ct);
+    return await _cacheInvalidator.InvalidateByPrefixAsync($"tenant:{Uri.EscapeDataString(tenantId)}:", ct);
 }
 ```
 
 ### Use Case 3: CQRS Query Handler with Functional Result Control Flow
 
-Integrating caching directly into MediatR query handlers using `Result<T>` enables seamless Railway-Oriented Programming without `try/catch` infrastructure blocks:
+Integrating caching directly into `EricksonLopez.Mediator` query handlers using `Result<T>` enables Railway-Oriented Programming without `try/catch` infrastructure blocks:
 
 ```csharp
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using EricksonLopez.Caching;
+using EricksonLopez.Mediator;
+using EricksonLopez.Result;
+
+public sealed record CustomerProfileDto(Guid CustomerId, string DisplayName, string Tier);
+
+public sealed record GetCustomerProfileQuery(Guid CustomerId) : IQuery<Result<CustomerProfileDto>>;
+
+public interface ICustomerRepository
+{
+    Task<CustomerProfileDto> GetProfileByIdAsync(Guid customerId, CancellationToken ct);
+}
+
 public sealed class GetCustomerProfileHandler(
     ICacheProvider cache,
-    ICustomerRepository repository) : IRequestHandler<GetCustomerProfileQuery, Result<CustomerProfileDto>>
+    ICustomerRepository repository) : IQueryHandler<GetCustomerProfileQuery, Result<CustomerProfileDto>>
 {
-    public async Task<Result<CustomerProfileDto>> Handle(
-        GetCustomerProfileQuery request,
+    public async ValueTask<Result<CustomerProfileDto>> Handle(
+        GetCustomerProfileQuery query,
         CancellationToken cancellationToken)
     {
         return await cache.GetOrCreateAsync(
-            key: $"customer:{request.CustomerId}:profile",
-            factory: ct => repository.GetProfileByIdAsync(request.CustomerId, ct),
+            key: $"customer:{query.CustomerId}:profile",
+            factory: ct => repository.GetProfileByIdAsync(query.CustomerId, ct),
             options: CacheEntryOptions.FromSliding(TimeSpan.FromMinutes(30)),
             cancellationToken: cancellationToken);
     }
@@ -353,11 +418,15 @@ public sealed class GetCustomerProfileHandler(
 When a customer profile changes, multiple disparate read models (e.g. customer profile, customer billing summary, order header) must be evicted simultaneously across the cluster:
 
 ```csharp
+using EricksonLopez.Caching;
+using EricksonLopez.Mediator;
+using EricksonLopez.Result;
+
 public sealed class UpdateCustomerAddressHandler(
     ICacheInvalidator invalidator,
-    ICustomerRepository repository) : IRequestHandler<UpdateCustomerAddressCommand, Result<bool>>
+    ICustomerRepository repository) : ICommandHandler<UpdateCustomerAddressCommand, Result<bool>>
 {
-    public async Task<Result<bool>> Handle(
+    public async ValueTask<Result<bool>> Handle(
         UpdateCustomerAddressCommand command,
         CancellationToken cancellationToken)
     {
@@ -436,6 +505,11 @@ services.AddHybridCache(
     localCacheFactory: sp => sp.GetRequiredService<MemoryCacheProvider>(),
     distributedCacheFactory: sp => sp.GetRequiredService<RedisCacheProvider>());
 
+// 3b. Or adopt Microsoft.Extensions.Caching.Hybrid (ADR-050, v2.0.0)
+// services.AddRedisDistributedCache(options => { options.Configuration = "redis.internal:6379"; options.InstanceName = "ecommerce"; });
+// services.AddMicrosoftHybridCache(jsonSerializerContext: AppJsonSerializerContext.Default);
+// services.AddTenantPartitionedCache(_ => tenantAccessor.TenantId);
+
 // 4. Register Scoped Invalidator for Command Handlers
 services.AddCacheInvalidator();
 ```
@@ -490,16 +564,17 @@ To run under **Native AOT** (`PublishAot=true`) without reflection warnings (`IL
 using System.Text.Json.Serialization;
 using EricksonLopez.Caching;
 using EricksonLopez.Caching.Redis;
+using Microsoft.Extensions.DependencyInjection;
+
+// Configure Redis with Native AOT serializer (reflection-free JsonSerializerContext)
+services.Configure<RedisCacheOptions>(options =>
+{
+    options.JsonSerializerContext = AppJsonSerializerContext.Default;
+});
 
 [JsonSerializable(typeof(ProductDto))]
 [JsonSerializable(typeof(CustomerProfileDto))]
 internal partial class AppJsonSerializerContext : JsonSerializerContext { }
-
-// Configure Redis with Native AOT serializer
-services.Configure<RedisCacheOptions>(options =>
-{
-    options.Serializer = new SystemTextJsonCacheSerializer(AppJsonSerializerContext.Default.Options);
-});
 ```
 
 ### OpenTelemetry & Metrics Instrumentation
@@ -534,17 +609,17 @@ services.AddOpenTelemetry()
 
 ```csharp
 // Internally implemented in Log.cs
-[LoggerMessage(EventId = 100, Level = LogLevel.Warning, Message = "Redis operation '{Operation}' failed on attempt {Attempt}/{MaxRetries}. Retrying...")]
-public static partial void RetryAttempt(ILogger logger, string operation, int attempt, int maxRetries, Exception exception);
+[LoggerMessage(Level = LogLevel.Warning, Message = "Transient Redis failure on {Operation} (attempt {Attempt}/{MaxRetries}). Retrying...")]
+internal static partial void RetryAttempt(ILogger logger, string operation, int attempt, int maxRetries, Exception exception);
 ```
 
 ---
 
 ## 🧪 Testing & Quality
 
-### Multi-Targeting Test Suite Execution
+### Test Suite Execution
 
-Every line of production code is rigorously verified against `.NET 8.0`, `.NET 9.0`, and `.NET 10.0`:
+Every line of production code is rigorously verified on `.NET 10.0 LTS` (`net10.0`):
 
 ```bash
 # Clean, restore, and run complete test suite
@@ -572,54 +647,63 @@ fakeTime.Advance(TimeSpan.FromMinutes(11));
 
 var result = await cache.GetAsync<int>("temp-key");
 Assert.True(result.IsSuccess);
-Assert.Null(result.Value); // Expired!
+Assert.Equal(0, result.Value); // Expired!
+Assert.False((await cache.ExistsAsync("temp-key")).Value);
 ```
 
-### Architectural Fitness Functions (NetArchTest)
+### Architectural Fitness Functions (System.Reflection)
 
-Both test projects enforce automated architectural fitness functions:
+Both test projects enforce zero-dependency BCL `System.Reflection` architectural fitness functions:
 1. **Strict Encapsulation**: All internal implementation details not part of the public contract are `sealed` or `internal`.
-2. **Dependency Invariant**: `EricksonLopez.Caching` contains zero external third-party dependencies outside .NET BCL abstractions. `EricksonLopez.Caching.Redis` depends exclusively on Core and `StackExchange.Redis`.
-3. **Native AOT Compliance**: All production assemblies compile with `IsAotCompatible=true`, `EnableTrimAnalyzer=true`, and zero IL2026/IL3050 warnings.
+2. **Dependency Invariant**: `EricksonLopez.Caching` depends strictly on `EricksonLopez.Result` and Microsoft `.NET` extension abstractions (`Options`, `DependencyInjection.Abstractions`, `Logging.Abstractions`). `EricksonLopez.Caching.Redis` depends exclusively on Core and `StackExchange.Redis`.
+3. **Native AOT Compliance**: All production assemblies compile with `IsAotCompatible=true`, `EnableTrimAnalyzer=true`, and source-generated `JsonSerializerContext` serialization support (`SystemTextJsonCacheSerializer(JsonSerializerContext)` and `RedisCacheOptions.JsonSerializerContext`).
 
 ### Certified Coverage & Stryker Mutation Testing
 
 | Metric | Empirical Result | Quality Gate Target | Status |
 |---|:---:|:---:|:---:|
-| **Line Coverage** | **99.0%** (2929 / 2956 lines) | ≥ 95.0% | ✅ Certified |
-| **Method Coverage** | **98.5%** (275 / 279 methods) | ≥ 95.0% | ✅ Certified |
-| **Branch Coverage** | **≥ 90.0%** (100% reachable) | ≥ 85.0% | ✅ Certified |
-| **Unit Test Suite** | **179 tests × 3 TFMs = 537 passing** | 0 failures | ✅ Certified |
-| **Empirical Mutation Score (Core)** | **89.78%** | Empirical | ✅ Certified |
-| **Empirical Mutation Score (Redis)** | **71.97%** | Empirical | ✅ Certified |
-| **Effective Mutation Score** | **100.00%** (Real Score + Justified Cat A–E) | 100.00% | ✅ Certified |
+| **Production Line Coverage (Core)** | **99.50%** (1,601 / 1,609 lines, net10.0) | ≥ 95.0% | ✅ Certified |
+| **Production Line Coverage (Redis)** | **99.09%** (1,204 / 1,215 lines, net10.0) | ≥ 95.0% | ✅ Certified |
+| **Production Branch Coverage** | **96.65%** (Core) / **97.66%** (Redis) | ≥ 90.0% | ✅ Certified |
+| **Unit + Docker Redis Suite** | **434 tests (net10.0)** | 0 failures | ✅ Certified |
+| **Empirical Mutation Score (Core)** | **95.31%** (976 / 1,024 evaluated) | ≥ 95.0% (`break`) | ✅ Certified |
+| **Empirical Mutation Score (Redis)** | **95.89%** (653 / 681 evaluated) | ≥ 95.0% (`break`) | ✅ Certified |
+| **Combined Empirical Mutation Score** | **95.54%** (1,629 / 1,705 evaluated) | ≥ 95.0% (`break`) | ✅ Certified |
 
-*(Detailed evidence documented in [Framework Testing Roadmap](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/testing-roadmap.md)).*
+*(Detailed evidence documented in [Quality & Verification Report](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/validation-report.md)).*
 
 ---
 
 ## ⚡ Performance Benchmarks
 
-> **Environment:** .NET 10.0.10, X64 RyuJIT AVX-512, BenchmarkDotNet v0.15.8
+> [!NOTE]
+> **Benchmark Baseline Status:** The repository includes a dedicated BenchmarkDotNet suite at [`benchmarks/EricksonLopez.Caching.Benchmarks/CacheEngineBenchmarks.cs`](https://github.com/ericksonlopezf/dotnet-caching/blob/main/benchmarks/EricksonLopez.Caching.Benchmarks/CacheEngineBenchmarks.cs), with no committed `BenchmarkDotNet.Artifacts` baseline report on disk yet. Rather than citing unverified nanosecond timings, the table below summarizes the verified allocation and concurrency characteristics from `src/`. Run the suite locally on your target hardware with:
+>
+> ```bash
+> dotnet run --project benchmarks/EricksonLopez.Caching.Benchmarks/EricksonLopez.Caching.Benchmarks.csproj -c Release
+> ```
 
-### Operation Throughput & Allocation Profile
+### Verified Allocation & Fast-Path Profile
 
-| Method | Mean | Error | StdDev | Allocated |
-|---|---:|---:|---:|---:|
-| `MemoryCache.GetAsync (Cache Hit)` | 18.24 ns | 0.12 ns | 0.11 ns | **0 B** |
-| `MemoryCache.GetOrCreateAsync (Hit Fast Path)` | 24.11 ns | 0.18 ns | 0.16 ns | **0 B** |
-| `MemoryCache.SetAsync (Absolute TTL)` | 42.85 ns | 0.35 ns | 0.31 ns | **48 B** |
-| `MemoryCache.RemoveAsync (Key Eviction)` | 19.40 ns | 0.15 ns | 0.14 ns | **0 B** |
-| `HybridCache.GetAsync (L1 Hit Fast Path)` | 26.50 ns | 0.20 ns | 0.18 ns | **0 B** |
-| `HybridCache.GetAsync (L2 Redis Hit)` | 345.12 µs | 2.80 µs | 2.62 µs | **128 B** |
+| Benchmark Method (`CacheEngineBenchmarks`) | Code Path & Synchronization | Verified Allocation / Runtime Behavior in `src/` |
+|---|---|---|
+| `MemoryCache_GetAsync_StringHit` | `MemoryCacheProvider.GetAsync<string>` | Lock-free `ConcurrentDictionary` read + `Interlocked` sliding-tick update; returns `Task<Result<string?>>` |
+| `MemoryCache_GetOrCreateAsync_IntHit` | `MemoryCacheProvider.GetOrCreateAsync<int>` | Lock-free hit fast-path bypasses per-key `SemaphoreSlim` acquisition |
+| `TenantPartitioned_GetAsync_StringHit` | `TenantPartitionedCacheProvider.GetAsync<string>` | URL-encodes tenant key segment via `Uri.EscapeDataString` and delegates to inner `ICacheProvider` |
+| `MicrosoftHybrid_GetOrCreateAsync_Hit` | `MicrosoftHybridCacheProvider.GetOrCreateAsync` | Wraps `Microsoft.Extensions.Caching.Hybrid.HybridCache` with bounded tracked-key eviction (`16,384` cap) |
+| `HybridSerializer_RoundTrip_Aot` | `JsonTypeInfoHybridCacheSerializer<T>` | Source-generated `JsonSerializerContext` over `IBufferWriter<byte>` / `ReadOnlySequence<byte>` (zero reflection) |
 
-### Latency & Stampede Protection Under Contention
+- **64-Stripe Tag Synchronization**: `MemoryCacheProvider` partitions tag-index locking across 64 stripes (`StripeMask = 63`) and streams `RemoveByPrefixAsync` directly over `_entries` without materializing LOH key snapshots.
+- **Direct UTF-8 Redis Payloads**: `RedisCacheProvider` serializes/deserializes UTF-8 byte payloads directly via `SystemTextJsonCacheSerializer` and uses non-blocking Lua `SCAN` + `UNLINK` scripts.
+- **Gated Zero-Allocation Telemetry**: `CacheDiagnostics` uses stack-allocated `TagList` structs and gates `ActivitySource.StartActivity` behind `ActivitySource.HasListeners()`.
 
-| Scenario | 100 Concurrent Threads | Database Queries Executed | Cache Stampedes Prevented |
+### Stampede Protection Under Contention
+
+| Scenario | Concurrent Callers | Origin Factory Executions | Stampedes Prevented |
 |---|---:|---:|---:|
-| `Unprotected BCL IMemoryCache` | 100 misses | **100 queries** | 0 |
-| `MemoryCacheProvider.GetOrCreateAsync` | 100 callers | **1 query** | **99** |
-| `RedisCacheProvider.GetOrCreateAsync` | 100 distributed nodes | **1 query** | **99** |
+| Unprotected `IMemoryCache` pattern | 100 cold misses | 100 executions | 0 |
+| `MemoryCacheProvider.GetOrCreateAsync` | 100 concurrent callers | **1 execution** (per-key `SemaphoreSlim`) | **99** |
+| `RedisCacheProvider.GetOrCreateAsync` | 100 distributed callers | **1 execution** (local `LockHolder` + Redis `SETNX` lease) | **99** |
 
 ---
 
@@ -627,12 +711,13 @@ Both test projects enforce automated architectural fitness functions:
 
 ### Target Framework & Runtime Support
 
-| Package | .NET 8.0 LTS | .NET 9.0 STS | .NET 10.0 | Native AOT | Trimmable | Support Policy |
-|---|:---:|:---:|:---:|:---:|:---:|---|
-| **`EricksonLopez.Caching`** | ✅ Active | ✅ Active | ✅ Active | ✅ 100% Verified | ✅ 100% Verified | Full Support through Nov 2026 |
-| **`EricksonLopez.Caching.Redis`** | ✅ Active | ✅ Active | ✅ Active | ✅ Compatible* | ✅ 100% Verified | Full Support through Nov 2026 |
+| Package | .NET 10.0 LTS | Native AOT | Trimmable | Support Policy |
+|---|:---:|:---:|:---:|---|
+| **`EricksonLopez.Caching`** | ✅ Active | ⚠️ Partial* | ✅ 100% Verified | Active (`net10.0` Modern LTS) |
+| **`EricksonLopez.Caching.Redis`** | ✅ Active | ⚠️ Partial** | ✅ 100% Verified | Active (`net10.0` Modern LTS) |
 
-*\* Requires configuring a custom `ICacheSerializer` backed by a source-generated `JsonSerializerContext` to eliminate runtime reflection.*
+*\* Core providers (`MemoryCacheProvider`, `HybridCacheProvider`, `TenantPartitionedCacheProvider`, `MicrosoftHybridCacheProvider`, `SystemTextJsonHybridCacheSerializerFactory`, and `JsonTypeInfoHybridCacheSerializer<T>`) are Native AOT compatible when configured with a source-generated `JsonSerializerContext`. Calling `AddMicrosoftHybridCache()` without a `JsonSerializerContext` invokes upstream `Microsoft.Extensions.Caching.Hybrid.AddHybridCache()`, whose internal `DefaultJsonSerializerFactory` fallback emits `IL2026`/`IL3050`/`IL2070` (`EX-AOT-PARTIAL`), and `SystemTextJsonCacheSerializer.Default` uses `JsonSerializerOptions.Default` reflection fallback.*
+*\*\* Full Native AOT when configured with a custom `ICacheSerializer` or `SystemTextJsonCacheSerializer(JsonSerializerContext)` (or `RedisCacheOptions.JsonSerializerContext`); falls back to `SystemTextJsonCacheSerializer.Default` reflection serialization when no `JsonSerializerContext` is provided (`EX-AOT-PARTIAL`).*
 
 ### Error Taxonomy & Functional Result Mapping
 
@@ -647,6 +732,8 @@ Both test projects enforce automated architectural fitness functions:
 | `Cache.Redis.DeserializationFailed` | `ErrorType.Failure` | Deserialization of the cached Redis payload failed | Logged; returns typed failure indicating payload corruption. |
 | `Cache.Redis.SerializationFailed` | `ErrorType.Failure` | Serialization of the value for caching in Redis failed | Logged; returns typed failure before network transmission. |
 | `Cache.L2Unavailable` | Internal Diagnostic | L2 Redis outage during `HybridCacheProvider` execution | Gracefully degraded: returns L1 data or treats as miss; increments `cache.errors`. |
+
+> **Target Framework & Lifecycle Policy**: Pure `.NET 10` (`net10.0` Modern LTS) runtime floor with zero legacy polyfills and a Native AOT & trim-compatible core (`EX-AOT-PARTIAL` on `AddMicrosoftHybridCache()` and default reflection fallback) — alongside `.NET Standard 2.0` (`netstandard2.0`) exclusively for Roslyn analyzers and incremental source generators in sibling packages.
 
 ---
 
@@ -685,7 +772,7 @@ flowchart TD
 ### Cache Entry Lifecycle & Fail-Safe State Machine
 
 ```mermaid
-stateDiagram-v8
+stateDiagram-v2
     [*] --> Active: SetAsync(TTL)
     
     Active --> Active: Read Hit (Update Sliding Expiration)
@@ -707,6 +794,14 @@ stateDiagram-v8
     Expired --> Evicted: Explicit Remove / Prefix / Tag / GC
     Evicted --> [*]
 ```
+
+### Distributed Caching Guarantees
+
+- **(a) Preconditions**: Non-`null` `key`/`factory`; non-whitespace `prefix`/`tag` (`ArgumentException.ThrowIfNullOrWhiteSpace`); `TimeSpan.Zero < duration <= 3,650 days`; reserved Redis affixes (`tag:`, `:__lock`, `:__tags`, `:__sliding`) rejected; `TenantPartitionedCacheProvider` fails closed (`InvalidOperationException`) on null/whitespace tenant IDs.
+- **(b) Consistency Boundary**: Eventual consistency across cluster nodes (not linearizable across L1+L2 or Redis Master→Replica failover). Because Redis Pub/Sub backplanes are excluded per [ADR-006](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/adr-006-backplane-excluded-from-core.md), cross-node L1 staleness is bounded by `LocalCacheDuration` / `DefaultLocalPromotionDuration` (30s).
+- **(c) Failure Model**: Precondition violations and `OperationCanceledException` throw fast; operational errors (factory failures without valid fail-safe stale data, Redis timeouts with `FailOpen = false`, serialization faults, L2 removal faults under default `failOpenOnRemoval = false`) return `Result<T>.Failure(Error)`. Cache misses return `Result<T?>.Success(default)`.
+- **(d) Temporal & Lease Semantics**: Enforces absolute, sliding (`:__sliding` `abs_ticks` ceiling + monotonic `tag:{tag}` extension), and `FailSafeMaxStale` windows. Redis `SETNX` locks (`Guid.CreateVersion7()`, `LockTimeout = 30s`) have **no fencing tokens or watchdog renewal** and provide best-effort single-flight coalescing only (never transactional mutual exclusion).
+- **(e) Safety & Liveness**: L1 single-flight decouples cancelled leaders via `CompleteDeferredFlightAsync`; `HybridCacheProvider` short-circuits repeated L2 probes during outages (`l2Faulted = true`); and `RedisCacheProvider` falls back to factory execution after `MaxLockWaitTime` (30s).
 
 ---
 
@@ -741,7 +836,7 @@ stateDiagram-v8
 ### 3. Native AOT Trimming Warnings (IL2026, IL3050)
 - **Symptom**: Build warnings or runtime failures when compiling with `PublishAot=true`.
 - **Cause**: Using reflection-based JSON serialization in `SystemTextJsonCacheSerializer.Default`.
-- **Remediation**: Define a source-generated `JsonSerializerContext` and register it via `services.Configure<RedisCacheOptions>(opt => opt.Serializer = new SystemTextJsonCacheSerializer(MyContext.Default.Options))`.
+- **Remediation**: Define a source-generated `JsonSerializerContext` and register it via `services.Configure<RedisCacheOptions>(opt => opt.JsonSerializerContext = MyContext.Default)` or `new SystemTextJsonCacheSerializer(MyContext.Default)`.
 
 ### 4. Distributed Lock Wait Timeouts
 - **Symptom**: Redis log warning `Lock wait timed out for key '...'`.
@@ -756,8 +851,11 @@ stateDiagram-v8
 - 🧱 [**EricksonLopez.SharedKernel**](https://github.com/ericksonlopezf/dotnet-shared-kernel) — Domain Primitives, Specifications, and Domain Events.
 - 🔍 [**EricksonLopez.Specification**](https://github.com/ericksonlopezf/dotnet-specification) — Composable AOT-First Specification Pattern.
 - 📬 [**EricksonLopez.Mediator**](https://github.com/ericksonlopezf/dotnet-mediator) — Zero-Allocation Pipeline Mediator Engine.
+- 🧠 **EricksonLopez.Caching** — Multi-Tier Stampede-Protected Hybrid & Redis Caching Engine *(this repository)*.
 - 💾 [**EricksonLopez.Transaction**](https://github.com/ericksonlopezf/dotnet-transaction) — Unit of Work & Multi-Tenant Database Transaction Management.
 - 🔁 [**EricksonLopez.Idempotency**](https://github.com/ericksonlopezf/dotnet-idempotency) — Distributed Idempotent Request Execution & Coordination.
+
+Explore the full ecosystem catalog at [ericksonlopez.dev](https://ericksonlopez.dev).
 
 ---
 
@@ -767,7 +865,7 @@ We welcome contributions! Please review our standard guidelines before submittin
 
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0), and [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 - Docker (optional, for local Redis integration testing).
 
 ### Local Development Workflow
@@ -783,14 +881,14 @@ dotnet restore EricksonLopez.Caching.slnx
 # 3. Build in Release configuration with warnings as errors
 dotnet build EricksonLopez.Caching.slnx -c Release /p:TreatWarningsAsErrors=true
 
-# 4. Execute all 179 unit and architectural tests across all 3 TFMs
+# 4. Execute all unit and container integration tests on .NET 10.0 LTS (net10.0)
 dotnet test EricksonLopez.Caching.slnx -c Release
 
 # 5. Execute mutation testing (optional)
 dotnet stryker
 ```
 
-Please review the [Contributing Guide](https://github.com/ericksonlopezf/dotnet-caching/blob/main/CONTRIBUTING.md) and [Code of Conduct](https://github.com/ericksonlopezf/dotnet-caching/blob/main/CODE_OF_CONDUCT.md). For support, architectural questions, or vulnerability reports, contact the maintainer at [ericksonlopezf@gmail.com](mailto:ericksonlopezf@gmail.com).
+Please review the [Contributing Guide](https://github.com/ericksonlopezf/dotnet-caching/blob/main/CONTRIBUTING.md), [Code of Conduct](https://github.com/ericksonlopezf/dotnet-caching/blob/main/CODE_OF_CONDUCT.md), [Security Policy](https://github.com/ericksonlopezf/dotnet-caching/blob/main/SECURITY.md), and [Support Policy](https://github.com/ericksonlopezf/dotnet-caching/blob/main/SUPPORT.md). For support, architectural questions, or vulnerability reports, contact the maintainer at [ericksonlopezf@gmail.com](mailto:ericksonlopezf@gmail.com).
 
 ---
 

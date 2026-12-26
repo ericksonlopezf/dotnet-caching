@@ -40,4 +40,4 @@ We introduce `HybridCacheEntryOptions` inheriting from `CacheEntryOptions`:
 - **Temporary Cross-Node Inconsistency**: During an L2 outage, pods will rely solely on local L1 and may compute independent values until Redis connectivity is restored.
 
 ---
-*Navigation: ← [ADR-003: Distributed Stampede Protection](./adr-003-distributed-stampede-protection.md) | [ADR Index](./README.md) | Next: [ADR-005: Tag-Based Invalidation Strategy](./adr-005-tag-based-invalidation.md) →*
+*Navigation: ← [ADR-003: Distributed Stampede Protection](./adr-003-distributed-stampede-protection.md) | [ADR Index](./readme.md) | Next: [ADR-005: Tag-Based Invalidation Strategy](./adr-005-tag-based-invalidation.md) →*

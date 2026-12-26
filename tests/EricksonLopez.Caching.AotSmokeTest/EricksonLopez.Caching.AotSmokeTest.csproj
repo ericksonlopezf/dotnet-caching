@@ -3,7 +3,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>EricksonLopez.Caching.AotSmokeTest</RootNamespace>
     <AssemblyName>EricksonLopez.Caching.AotSmokeTest</AssemblyName>
     <Nullable>enable</Nullable>
@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\EricksonLopez.Caching\EricksonLopez.Caching.csproj" />
     <ProjectReference Include="..\..\src\EricksonLopez.Caching.Redis\EricksonLopez.Caching.Redis.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
 </Project>
