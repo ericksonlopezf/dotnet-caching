@@ -127,7 +127,7 @@ public sealed class RedisAdversarialTests
     }
 
     [Fact]
-    public async Task PrefixWildcardInjection_VerifyScriptArguments()
+    public async Task RemoveByPrefixAsync_WithWildcardCharacters_EscapesGlobPattern()
     {
         // Arrange
         var provider = CreateProvider();
@@ -149,7 +149,7 @@ public sealed class RedisAdversarialTests
     }
 
     [Fact]
-    public async Task FactoryException_ReturnsCacheErrorsFactoryFailed()
+    public async Task GetOrCreateAsync_WhenFactoryThrowsException_ReturnsFactoryFailedError()
     {
         // Arrange
         var provider = CreateProvider();

@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using AwesomeAssertions;
 using EricksonLopez.Caching.Redis;
-using NetArchTest.Rules;
 using Xunit;
 
 namespace EricksonLopez.Caching.Redis.Tests;
@@ -16,28 +15,25 @@ public sealed class ArchitectureRulesTests
     [Fact]
     public void RedisCacheProvider_ShouldImplement_ITaggedCacheProviderAndIAsyncDisposable()
     {
-        var result = Types.InAssembly(RedisAssembly)
-            .That()
-            .HaveName("RedisCacheProvider")
-            .Should()
-            .ImplementInterface(typeof(ITaggedCacheProvider))
-            .And()
-            .ImplementInterface(typeof(IAsyncDisposable))
-            .GetResult();
+        var matchingTypes = RedisAssembly.GetTypes()
+            .Where(t => string.Equals(t.Name, "RedisCacheProvider", StringComparison.Ordinal))
+            .ToList();
 
-        result.IsSuccessful.Should().BeTrue();
+        matchingTypes.Should().NotBeEmpty();
+
+        var nonCompliant = matchingTypes
+            .Where(t => !typeof(ITaggedCacheProvider).IsAssignableFrom(t) || !typeof(IAsyncDisposable).IsAssignableFrom(t))
+            .Select(t => t.FullName ?? t.Name)
+            .ToList();
+
+        nonCompliant.Should().BeEmpty();
     }
 
     [Fact]
-    public void RedisClasses_ShouldBeSealed()
+    public void RedisClasses_InRedisAssembly_ShouldBeSealed()
     {
-        var types = Types.InAssembly(RedisAssembly)
-            .That()
-            .AreClasses()
-            .And()
-            .AreNotAbstract()
-            .GetTypes()
-            .Where(t => !t.IsSealed && !t.Name.StartsWith('<'))
+        var types = RedisAssembly.GetTypes()
+            .Where(t => t.IsClass && !t.IsAbstract && !t.IsSealed && !t.Name.StartsWith('<'))
             .ToList();
 
         types.Should().BeEmpty();
@@ -46,13 +42,19 @@ public sealed class ArchitectureRulesTests
     [Fact]
     public void PublicTypes_ShouldResideIn_RedisNamespace()
     {
-        var result = Types.InAssembly(RedisAssembly)
-            .That()
-            .ArePublic()
-            .Should()
-            .ResideInNamespace("EricksonLopez.Caching.Redis")
-            .GetResult();
+        var publicTypes = RedisAssembly.GetTypes()
+            .Where(t => t.IsPublic || t.IsNestedPublic)
+            .ToList();
 
-        result.IsSuccessful.Should().BeTrue();
+        publicTypes.Should().NotBeEmpty();
+
+        var violations = publicTypes
+            .Where(t => t.Namespace is null ||
+                        (!string.Equals(t.Namespace, "EricksonLopez.Caching.Redis", StringComparison.Ordinal) &&
+                         !t.Namespace.StartsWith("EricksonLopez.Caching.Redis.", StringComparison.Ordinal)))
+            .Select(t => t.FullName ?? t.Name)
+            .ToList();
+
+        violations.Should().BeEmpty();
     }
 }

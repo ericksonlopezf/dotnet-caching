@@ -120,15 +120,11 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: |
+            10.0.x
 
-      - name: Restore Strong Name key
-        env:
-          SNK_KEY: ${{ secrets.SNK_KEY }}
-        run: |
-          if [ -n "$SNK_KEY" ]; then
-            echo "$SNK_KEY" | tr -d '\n\r ' | base64 --decode > EricksonLopez.snk
-          fi
+      - name: Restore Pinned CLI Tools
+        run: dotnet tool restore
 
       - name: Restore dependencies
         run: dotnet restore EricksonLopez.Caching.slnx
@@ -136,23 +132,28 @@ jobs:
       - name: Build (Release)
         run: dotnet build EricksonLopez.Caching.slnx --no-restore --configuration Release
 
-      - name: Install Stryker
-        run: dotnet tool install --global dotnet-stryker
-
       - name: Run Stryker (${{ matrix.name }})
         id: stryker
+        env:
+          STRYKER_MUTATION_RUN: "true"
+          MATRIX_CONFIG: ${{ matrix.config }}
+          MATRIX_WORKING_DIR: ${{ matrix.working-dir }}
+          MATRIX_OUTPUT_DIR: ${{ matrix.output-dir }}
+          INPUT_LEVEL: ${{ inputs.mutation-level || 'Standard' }}
         run: |
           set +e
-          dotnet stryker \
-            --config-file ${{ matrix.config }} \
-            --mutation-level ${{ inputs.mutation-level || 'Standard' }} \
-            --output ${{ matrix.output-dir }}
+          pushd "$GITHUB_WORKSPACE/$MATRIX_WORKING_DIR" > /dev/null
+          dotnet tool run dotnet-stryker \
+            --config-file "$GITHUB_WORKSPACE/$MATRIX_CONFIG" \
+            --mutation-level "$INPUT_LEVEL" \
+            --output "$GITHUB_WORKSPACE/$MATRIX_OUTPUT_DIR"
           STRYKER_EXIT_CODE=$?
-          echo "exit_code=$STRYKER_EXIT_CODE" >> $GITHUB_OUTPUT
+          popd > /dev/null
+          echo "exit_code=$STRYKER_EXIT_CODE" >> "$GITHUB_OUTPUT"
           echo "Stryker finished with exit code: $STRYKER_EXIT_CODE"
-          if [ $STRYKER_EXIT_CODE -ne 0 ] && [ $STRYKER_EXIT_CODE -ne 2 ]; then
+          if [ "$STRYKER_EXIT_CODE" -ne 0 ] && [ "$STRYKER_EXIT_CODE" -ne 2 ]; then
             echo "::error::Stryker execution failed fatally with exit code $STRYKER_EXIT_CODE"
-            exit $STRYKER_EXIT_CODE
+            exit "$STRYKER_EXIT_CODE"
           fi
           exit 0
 
@@ -178,6 +179,17 @@ jobs:
           path: StrykerOutput/summary-${{ matrix.name }}.json
           retention-days: 30
 
+      - name: Enforce Stryker Gate (${{ matrix.name }})
+        if: always()
+        env:
+          PASSED_GATE: ${{ steps.report.outputs.passed_gate }}
+          STRYKER_EXIT: ${{ steps.stryker.outputs.exit_code }}
+        run: |
+          if [ "$PASSED_GATE" != "true" ]; then
+            echo "::error::Stryker mutation gate failed for ${{ matrix.name }} (exit=$STRYKER_EXIT)"
+            exit 1
+          fi
+
   # ─── Job 3: Consolidated Gate Aggregation & Commit Status ───────────────────
   mutation-gate-summary:
     name: Consolidated Quality Gate & Commit Status
@@ -185,7 +197,7 @@ jobs:
     needs: [detect-changes, mutation-test]
     if: always()
     permissions:
-      contents: write
+      contents: read
       statuses: write
       actions: read
 
@@ -292,14 +304,19 @@ jobs:
             const overallScore = totalMutants > 0 ? ((totalKilled / totalMutants) * 100).toFixed(2) : "0.00";
             const numScore = parseFloat(overallScore);
 
+            let statusText = 'FAILED';
             let statusLabel = '❌ FAILED';
             if (allPassed && totalMutants > 0 && numScore >= 100) {
+              statusText = 'HIGH';
               statusLabel = '✅ HIGH';
             } else if (allPassed && totalMutants > 0 && numScore >= 98) {
+              statusText = 'LOW';
               statusLabel = '🟡 LOW';
             } else if (allPassed && totalMutants > 0 && numScore >= breakThreshold) {
+              statusText = 'WARNING';
               statusLabel = '🟠 WARNING';
             } else {
+              statusText = 'FAILED';
               statusLabel = '❌ FAILED';
               allPassed = false;
             }
@@ -338,7 +355,7 @@ jobs:
             // Post GitHub Commit Status
             const targetSha = context.sha;
             const state = allPassed ? 'success' : 'failure';
-            const description = `Score: ${overallScore}% (${packages.filter(p => p.passed_break || p.passed).length}/${packages.length} packages >= ${breakThreshold}%) - ${statusLabel}`;
+            const description = `Score: ${overallScore}% (${packages.filter(p => p.passed_break || p.passed).length}/${packages.length} packages >= ${breakThreshold}%) - ${statusText}`;
 
             console.log(`Publishing commit status for ${targetSha}: state=${state}, description="${description}"`);
 
@@ -355,38 +372,6 @@ jobs:
               console.log('✅ Successfully created commit status mutation-testing/stryker');
             } catch (err) {
               console.error('⚠️ Failed to create commit status:', err.message);
-            }
-
-            // Update README.md badge only on main when full suite (all 2 packages) passed
-            if (allPassed && context.ref === 'refs/heads/main' && packages.length >= 2) {
-              const roundedScore = Math.ceil(parseFloat(overallScore));
-              const badgeColor = roundedScore >= 98 ? 'brightgreen' : (roundedScore >= 90 ? 'green' : 'yellow');
-              const readmePath = 'README.md';
-              if (fs.existsSync(readmePath)) {
-                const readme = fs.readFileSync(readmePath, 'utf8');
-                const updatedReadme = readme.replace(
-                  /(img\.shields\.io\/badge\/Mutation_Score-)[^?-]+-[a-z]+(\?[^)\s]*)/g,
-                  (m, p1, p2) => `${p1}${roundedScore}%25-${badgeColor}${p2}`
-                );
-
-                if (updatedReadme !== readme) {
-                  fs.writeFileSync(readmePath, updatedReadme, 'utf8');
-                  console.log(`📝 Updated README.md with Mutation Score: ${roundedScore}%`);
-                  try {
-                    const { execSync } = require('child_process');
-                    execSync('git config user.name "github-actions[bot]"', { stdio: 'inherit' });
-                    execSync('git config user.email "github-actions[bot]@users.noreply.github.com"', { stdio: 'inherit' });
-                    execSync('git add README.md', { stdio: 'inherit' });
-                    execSync(`git commit -m "docs: update mutation score badge to ${roundedScore}% [skip ci]"`, { stdio: 'inherit' });
-                    execSync('git push origin HEAD:main', { stdio: 'inherit' });
-                    console.log(`🚀 Successfully committed and pushed README.md mutation score badge (${roundedScore}%)`);
-                  } catch (gitErr) {
-                    console.error('⚠️ Could not push README update:', gitErr.message);
-                  }
-                } else {
-                  console.log(`ℹ️ README.md already contains mutation score badge for ${roundedScore}%`);
-                }
-              }
             }
 
             if (!allPassed) {

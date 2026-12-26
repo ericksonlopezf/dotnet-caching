@@ -1,0 +1,24 @@
+# CODEOWNERS
+# Default owner for all files in dotnet-caching
+*                           @ericksonlopezf
+
+# Core & Redis packages
+/src/                       @ericksonlopezf
+/tests/                     @ericksonlopezf
+
+# Documentation & ADRs
+/docs/                      @ericksonlopezf
+/docs/adr/                  @ericksonlopezf
+
+# CI/CD workflows & governance scripts
+/.github/workflows/         @ericksonlopezf
+/scripts/                   @ericksonlopezf
+
+# MSBuild & Supply Chain configuration
+/Directory.Build.props      @ericksonlopezf
+/Directory.Packages.props   @ericksonlopezf
+/global.json                @ericksonlopezf
+/SECURITY.md                @ericksonlopezf
+/CONTRIBUTING.md            @ericksonlopezf
+/CODE_OF_CONDUCT.md         @ericksonlopezf
+/SUPPORT.md                 @ericksonlopezf

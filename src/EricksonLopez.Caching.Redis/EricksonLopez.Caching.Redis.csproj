@@ -2,11 +2,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>EricksonLopez.Caching.Redis</AssemblyName>
     <RootNamespace>EricksonLopez.Caching.Redis</RootNamespace>
     <PackageId>EricksonLopez.Caching.Redis</PackageId>
-    <Description>Redis L2 cache provider for EricksonLopez.Caching. Uses StackExchange.Redis for distributed caching with stampede protection via Lua scripts and prefix-based eviction. 100% Native AOT compatible.</Description>
+    <Description>Redis L2 cache provider for EricksonLopez.Caching. Uses StackExchange.Redis for distributed caching with stampede protection via Lua scripts and prefix-based eviction. Native AOT compatible when configured with a source-generated JsonSerializerContext.</Description>
     <PackageTags>$(CommonPackageTags);redis;distributed-cache;l2-cache;stackexchange-redis;stampede-protection;cache-invalidation;tag-invalidation;resilience</PackageTags>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <PackageReference Include="EricksonLopez.Result" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options" />

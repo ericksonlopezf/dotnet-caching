@@ -44,7 +44,11 @@ public sealed class HybridCacheProviderTests
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().Be("DistributedValue");
-        await _localCache.Received(1).SetAsync("key2", "DistributedValue", null, Arg.Any<CancellationToken>());
+        await _localCache.Received(1).SetAsync(
+            "key2",
+            "DistributedValue",
+            Arg.Is<CacheEntryOptions>(o => o != null && o.AbsoluteExpirationRelativeToNow == HybridCacheProvider.DefaultLocalPromotionDuration),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -192,25 +196,31 @@ public sealed class HybridCacheProviderTests
     }
 
     [Fact]
-    public async Task RemoveAsync_RemovesFromBothL1AndL2()
+    public async Task RemoveAsync_WhenKeyExists_RemovesFromBothL1AndL2()
     {
+        _localCache.RemoveAsync("key3", Arg.Any<CancellationToken>()).Returns(Result<bool>.Success(true));
+        _distributedCache.RemoveAsync("key3", Arg.Any<CancellationToken>()).Returns(Result<bool>.Success(true));
         var hybrid = new HybridCacheProvider(_localCache, _distributedCache);
 
         var result = await hybrid.RemoveAsync("key3");
 
         result.IsSuccess.Should().BeTrue();
+        result.Value.Should().BeTrue();
         await _localCache.Received(1).RemoveAsync("key3", Arg.Any<CancellationToken>());
         await _distributedCache.Received(1).RemoveAsync("key3", Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task RemoveByTagAsync_RemovesFromBothL1AndL2()
+    public async Task RemoveByTagAsync_WhenTagExists_RemovesFromBothL1AndL2()
     {
+        _localCache.RemoveByTagAsync("tag1", Arg.Any<CancellationToken>()).Returns(Result<bool>.Success(true));
+        _distributedCache.RemoveByTagAsync("tag1", Arg.Any<CancellationToken>()).Returns(Result<bool>.Success(true));
         var hybrid = new HybridCacheProvider(_localCache, _distributedCache);
 
         var result = await hybrid.RemoveByTagAsync("tag1");
 
         result.IsSuccess.Should().BeTrue();
+        result.Value.Should().BeTrue();
         await _localCache.Received(1).RemoveByTagAsync("tag1", Arg.Any<CancellationToken>());
         await _distributedCache.Received(1).RemoveByTagAsync("tag1", Arg.Any<CancellationToken>());
     }
@@ -494,7 +504,7 @@ public sealed class HybridCacheProviderTests
         _localCache.RemoveAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Result<bool>.Success(true));
 
-        var hybrid = new HybridCacheProvider(_localCache, _distributedCache);
+        var hybrid = new HybridCacheProvider(_localCache, _distributedCache, failOpenOnRemoval: true);
 
         var result = await hybrid.RemoveAsync("remove_key");
 
@@ -511,7 +521,7 @@ public sealed class HybridCacheProviderTests
         _localCache.RemoveByPrefixAsync("prefix:", Arg.Any<CancellationToken>())
             .Returns(Result<bool>.Success(true));
 
-        var hybrid = new HybridCacheProvider(_localCache, _distributedCache);
+        var hybrid = new HybridCacheProvider(_localCache, _distributedCache, failOpenOnRemoval: true);
 
         var result = await hybrid.RemoveByPrefixAsync("prefix:");
 
@@ -528,7 +538,7 @@ public sealed class HybridCacheProviderTests
         _localCache.RemoveByTagAsync("tag_ex", Arg.Any<CancellationToken>())
             .Returns(Result<bool>.Success(true));
 
-        var hybrid = new HybridCacheProvider(_localCache, _distributedCache);
+        var hybrid = new HybridCacheProvider(_localCache, _distributedCache, failOpenOnRemoval: true);
 
         var result = await hybrid.RemoveByTagAsync("tag_ex");
 
@@ -562,10 +572,10 @@ public sealed class HybridCacheProviderTests
         var untaggedL2 = Substitute.For<ICacheProvider>();
         var hybrid = new HybridCacheProvider(untaggedL1, untaggedL2);
 
-        // When not ITaggedCacheProvider, RemoveByTagAsync still returns Success(true)
+        // When neither tier implements ITaggedCacheProvider, RemoveByTagAsync fails with Cache.TagsNotSupported
         var result = await hybrid.RemoveByTagsAsync(["t1"]);
         result.IsSuccess.Should().BeTrue();
-        result.Value.Should().BeTrue();
+        result.Value.Should().BeFalse();
     }
 
     [Fact]

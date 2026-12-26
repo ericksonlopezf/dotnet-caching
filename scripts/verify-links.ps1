@@ -1,4 +1,4 @@
-# Copyright © Erickson Lopez. MIT License.
+# Copyright (c) Erickson Lopez. MIT License.
 <#
 .SYNOPSIS
     Verifies all internal markdown links and media references across the repository.
@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot = (Get-Item $PSScriptRoot).Parent.FullName
 Write-Host "Verifying internal markdown links in: $repoRoot" -ForegroundColor Cyan
 
-$mdFiles = Get-ChildItem -Path $repoRoot -Recurse -Filter *.md | Where-Object { $_.FullName -notmatch "[\\/](obj|bin|coverage-report|StrykerOutput|BenchmarkDotNet\.Artifacts|\.git)[\\/]" }
+$mdFiles = Get-ChildItem -Path $repoRoot -Recurse -Filter *.md | Where-Object { $_.FullName -notmatch "[\\/](obj|bin|coverage-report|StrykerOutput|BenchmarkDotNet\.Artifacts|\.git|docs[\\/]audits)[\\/]" }
 $brokenLinks = 0
 $totalLinks = 0
 

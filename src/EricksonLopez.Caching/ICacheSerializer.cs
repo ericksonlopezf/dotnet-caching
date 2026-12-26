@@ -9,34 +9,34 @@ namespace EricksonLopez.Caching;
 public interface ICacheSerializer
 {
     /// <summary>
-    /// Serializes the specified value to a string representation.
+    /// Serializes <paramref name="value"/> to a string payload for distributed cache storage.
     /// </summary>
-    /// <typeparam name="T">The type of the object to serialize.</typeparam>
-    /// <param name="value">The value to serialize.</param>
-    /// <returns>A string representation of the serialized value.</returns>
+    /// <typeparam name="T">Target value type to serialize.</typeparam>
+    /// <param name="value">Value instance to serialize; may be <see langword="null"/> when <typeparamref name="T"/> is nullable.</param>
+    /// <returns>Non-null serialized string representation suitable for <see cref="Deserialize{T}(string)"/>.</returns>
     string Serialize<T>(T value);
 
     /// <summary>
-    /// Deserializes a string representation into an object of type <typeparamref name="T"/>.
+    /// Deserializes a string payload produced by <see cref="Serialize{T}(T)"/> into <typeparamref name="T"/>.
     /// </summary>
-    /// <typeparam name="T">The target object type.</typeparam>
-    /// <param name="value">The serialized string value.</param>
-    /// <returns>The deserialized object, or <see langword="null"/> if the payload represents null.</returns>
+    /// <typeparam name="T">Target CLR type to materialize.</typeparam>
+    /// <param name="value">Non-null serialized string payload.</param>
+    /// <returns>The materialized <typeparamref name="T"/> instance, or <see langword="null"/> when the payload encodes null.</returns>
     T? Deserialize<T>(string value);
 
     /// <summary>
-    /// Serializes the specified value to a UTF-8 byte array.
+    /// Serializes <paramref name="value"/> directly to a UTF-8 encoded byte array, avoiding intermediate string allocations.
     /// </summary>
-    /// <typeparam name="T">The type of the object to serialize.</typeparam>
-    /// <param name="value">The value to serialize.</param>
-    /// <returns>A UTF-8 encoded byte array representing the serialized value.</returns>
+    /// <typeparam name="T">Target value type to serialize.</typeparam>
+    /// <param name="value">Value instance to serialize; may be <see langword="null"/> when <typeparamref name="T"/> is nullable.</param>
+    /// <returns>Non-null UTF-8 encoded payload bytes suitable for <see cref="DeserializeFromUtf8Bytes{T}(byte[])"/>.</returns>
     byte[] SerializeToUtf8Bytes<T>(T value);
 
     /// <summary>
-    /// Deserializes a UTF-8 byte array into an object of type <typeparamref name="T"/>.
+    /// Deserializes a UTF-8 encoded byte payload into <typeparamref name="T"/>.
     /// </summary>
-    /// <typeparam name="T">The target object type.</typeparam>
-    /// <param name="bytes">The UTF-8 encoded bytes.</param>
-    /// <returns>The deserialized object, or <see langword="null"/> if the payload represents null.</returns>
+    /// <typeparam name="T">Target CLR type to materialize.</typeparam>
+    /// <param name="bytes">Non-null UTF-8 encoded payload buffer.</param>
+    /// <returns>The materialized <typeparamref name="T"/> instance, or <see langword="null"/> when the payload encodes null.</returns>
     T? DeserializeFromUtf8Bytes<T>(byte[] bytes);
 }

@@ -9,7 +9,7 @@ namespace EricksonLopez.Caching.Redis.Tests;
 public sealed class RedisCacheOptionsTests
 {
     [Fact]
-    public void Defaults_AreProperlyConfigured()
+    public void RedisCacheOptions_DefaultValues_AreProperlyConfigured()
     {
         var options = new RedisCacheOptions();
 
@@ -26,7 +26,7 @@ public sealed class RedisCacheOptionsTests
     }
 
     [Fact]
-    public void Properties_CanBeConfiguredAndRetrieved()
+    public void RedisCacheOptions_ValidProperties_CanBeConfiguredAndRetrieved()
     {
         var serializer = Substitute.For<ICacheSerializer>();
         var options = new RedisCacheOptions

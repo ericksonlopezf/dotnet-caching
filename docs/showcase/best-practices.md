@@ -1,8 +1,10 @@
-# Best Practices — EricksonLopez.Caching
+# Best Practices — `EricksonLopez.Caching`
 
-## 1. Key Naming Conventions
+---
 
-Use `:` as the namespace separator. The recommended architectural structure is:
+## 1. Key Naming & Reserved Affix Hygiene
+
+Use `:` as the namespace delimiter:
 
 ```text
 {domain}:{aggregate}:{id}[:{projection}]
@@ -12,176 +14,129 @@ Examples:
 - `catalog:product:42`
 - `catalog:product:42:summary`
 - `orders:order:1001:items`
-- `users:user:99:preferences`
 
-**Avoid:** Generic names like `"data"`, `"cache"`, or `"result"` that lead to namespace collisions between modules.
+**Avoid**:
+- Generic unprefixed keys like `"data"` or `"cache"`.
+- Reserved Redis metadata affixes (`tag:*`, `*:__lock`, `*:__tags`, `*:__sliding`), which `RedisCacheProvider` rejects with `ArgumentException` (`BC-012`).
 
 ---
 
-## 2. Recommended TTL by Data Category
+## 2. Recommended TTL Policies by Data Category
 
 | Data Category | Recommended TTL | Invalidation Strategy |
 |---|---|---|
-| Configuration / Feature flags | 5–15 minutes | Prefix / Tag or Event-driven |
+| Configuration / Feature flags | 5–15 minutes | Prefix / Tag (`RemoveByTagAsync`) |
 | Product Catalog | 30 minutes – 2 hours | Tag-based (`category`, `product:id`) |
-| Real-time Pricing | 30 seconds – 2 minutes | Short TTL with stampede protection |
-| Search Results | 5–15 minutes | Query hash key with sliding TTL |
-| User Sessions | Sliding 30 minutes | Absolute max ceiling (e.g. 8 hours) |
+| Real-time Pricing | 30 seconds – 2 minutes | Short TTL with single-flight protection |
+| User Sessions | Sliding 30 minutes | Absolute ceiling via `AbsoluteExpirationRelativeToNow` |
 | Reference Data (currencies, countries) | 24 hours | Long TTL |
-| Expensive Aggregations / Reports | 1–4 hours | Pre-warmed with fail-safe stale serving |
+| Expensive Aggregations / Reports | 1–4 hours | Pre-warmed + `FailSafeMaxStale` |
 
 ---
 
-## 3. Always Prefer GetOrCreateAsync on Hot Paths
+## 3. Always Prefer `GetOrCreateAsync` on Concurrent Read Paths
 
 ```csharp
-// ✅ Recommended: Automatic single-flight stampede protection
-var result = await cache.GetOrCreateAsync("product:42", ct => db.FindAsync(42, ct));
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using EricksonLopez.Caching;
+using EricksonLopez.Result;
 
-// ❌ Discouraged: Prone to race conditions and stampedes between Get and Set
-var cached = await cache.GetAsync<Product>("product:42");
-if (cached.Value is null)
-    await cache.SetAsync("product:42", await db.FindAsync(42));
-```
+namespace BestPractices;
 
----
-
-## 4. Always Forward the CancellationToken
-
-```csharp
-// ✅ Correct: CancellationToken propagated through the pipeline
-await cache.GetOrCreateAsync("key", async ct =>
+public static class ReadThroughPattern
 {
-    return await db.QueryAsync(ct);
-}, cancellationToken: ct);
+    public static Task<Result<string>> LoadAsync(ICacheProvider cache, CancellationToken ct) =>
+        cache.GetOrCreateAsync(
+            "product:42",
+            token => Task.FromResult("ProductPayload"),
+            CacheEntryOptions.FromAbsolute(TimeSpan.FromMinutes(15)),
+            ct);
+}
+```
 
-// ❌ Incorrect: CancellationToken ignored, preventing cancellation
-await cache.GetOrCreateAsync("key", async ct =>
+---
+
+## 4. Propagate `CancellationToken` & Inspect `Result<T>` Explicitly
+
+```csharp
+using System.Threading;
+using System.Threading.Tasks;
+using EricksonLopez.Caching;
+using EricksonLopez.Result;
+
+namespace BestPractices;
+
+public static class ResultInspectionPattern
 {
-    return await db.QueryAsync(CancellationToken.None);
-});
+    public static async Task<string?> TryReadAsync(ICacheProvider cache, CancellationToken ct)
+    {
+        Result<string?> result = await cache.GetAsync<string>("product:42", ct);
+        if (result.IsSuccess && result.Value is not null)
+        {
+            return result.Value;
+        }
+
+        return null;
+    }
+}
 ```
 
 ---
 
-## 5. Verify Result Control Flow Predictably
+## 5. Bound `MemoryCacheOptions` in Production
 
 ```csharp
-var result = await cache.GetOrCreateAsync<Product>("product:42", factory);
+using System;
+using EricksonLopez.Caching;
+using Microsoft.Extensions.DependencyInjection;
 
-// ✅ Correct: Checks both status and payload existence
-if (result.IsSuccess && result.Value is not null)
-    return result.Value;
+namespace BestPractices;
 
-// ❌ Incorrect: Blind unwrap fails to distinguish between cache miss and infrastructure failure
-return result.Value!;
-```
-
----
-
-## 6. Use Semantic Tags for Projections
-
-```csharp
-// When storing: annotate with all relevant semantic tags
-await tagged.SetWithTagsAsync("product:42:list-view", dto,
-    tags: new[] { "products", "category:electronics", "product:42" });
-
-// When mutating product 42: invalidate only related entries
-await invalidator.InvalidateByTagAsync("product:42");
-
-// When reorganizing categories: invalidate entire category cluster
-await invalidator.InvalidateByTagAsync("category:electronics");
-```
-
----
-
-## 7. Configure MemoryCacheOptions Appropriately
-
-```csharp
-services.AddMemoryCacheProvider(opt =>
+public static class MemoryConfigurationPattern
 {
-    // MaxCapacity: estimate peak working set in production
-    opt.MaxCapacity = Environment.IsProduction ? 100_000 : 1_000;
-
-    // CompactPercentage: 10-20% provides steady compaction headroom
-    opt.CompactPercentage = 0.15;
-
-    // ExpirationScanFrequency: tune based on density of short-lived entries
-    opt.ExpirationScanFrequency = TimeSpan.FromMinutes(5);
-});
+    public static void Configure(IServiceCollection services, bool isProduction)
+    {
+        services.AddMemoryCacheProvider(opt =>
+        {
+            opt.MaxCapacity = isProduction ? 100_000 : 1_000;
+            opt.CompactPercentage = 0.25;
+            opt.DefaultAbsoluteExpiration = TimeSpan.FromMinutes(15);
+            opt.ExpirationScanFrequency = TimeSpan.FromMinutes(5);
+        });
+    }
+}
 ```
 
 ---
 
-## 8. Fail-Safe Stale Serving: Use for High-Availability Data
+## 6. Asymmetric Hybrid TTLs (`LocalCacheDuration <= DistributedCacheDuration`)
 
-```csharp
-// ✅ Correct: Critical read paths with controlled degradation
-var opts = CacheEntryOptions.FromAbsoluteWithFailSafe(
-    duration: TimeSpan.FromMinutes(5),
-    maxStale: TimeSpan.FromHours(2)); // Up to 2 hours of stale data if backend fails
-
-// ❌ Incorrect: Do NOT use fail-safe for financial balances, audit logs, or live security tokens
-// For sensitive transactional state, fail explicitly rather than serving stale data
-```
+Per [ADR-006](../adr/adr-006-backplane-excluded-from-core.md), bound L1 local staleness using short `LocalCacheDuration` (e.g., 30 seconds) and longer `DistributedCacheDuration` (e.g., 1–2 hours). Keep `HybridCacheProvider`'s default `failOpenOnRemoval: false` so distributed invalidation errors are surfaced rather than masked.
 
 ---
 
-## 9. Redis: Enable FailOpen in Production
+## 7. Fail-Closed Multi-Tenancy (`TenantPartitionedCacheProvider`)
 
-```csharp
-services.AddRedisCaching(opt =>
-{
-    opt.FailOpen = true; // Degrade gracefully to L1/factory if Redis cluster is degraded
-    opt.MaxRetries = 3;
-    opt.RetryDelay = TimeSpan.FromMilliseconds(100);
-});
-```
+Register `AddTenantPartitionedCache(...)` and always supply a non-whitespace tenant identifier (e.g., `"system"` for non-tenant background jobs). Never catch and ignore missing tenant exceptions by falling back to a shared namespace.
 
 ---
 
-## 10. Observability: Instrument OpenTelemetry Upfront
+## 8. Native AOT Serialization (`JsonSerializerContext`)
 
-```csharp
-// Always register OpenTelemetry meters and activity sources in production
-builder.Services.AddOpenTelemetry()
-    .WithMetrics(m => m.AddMeter(CacheDiagnostics.MeterName))
-    .WithTracing(t => t.AddSource(CacheDiagnostics.ActivitySourceName));
-```
-
-Core Telemetry Signals to Monitor:
-- **Hit Rate** = `hits / (hits + misses)` — target > 85% in steady-state
-- **Stampedes Prevented** — spikes indicate high key contention; evaluate TTL
-- **Capacity Compactions** — frequent compactions indicate `MaxCapacity` is sized too small
-- **Connection Errors** — alerts indicate network latency or Redis cluster degradation
+Configure source-generated `JsonSerializerContext` across both providers:
+- `SystemTextJsonCacheSerializer(MyJsonContext.Default)` or `RedisCacheOptions.JsonSerializerContext` for `RedisCacheProvider`.
+- `AddMicrosoftHybridCache(jsonSerializerContext: MyJsonContext.Default)` alongside `AddRedisDistributedCache(...)` for `MicrosoftHybridCacheProvider`.
 
 ---
 
-## 11. Multi-Tenant Key Isolation: Validate the Resolver
+## 9. OpenTelemetry & PII Protection
 
-```csharp
-services.AddTenantPartitionedCache(sp =>
-{
-    var tenantId = ResolveTenantId(sp);
-    if (string.IsNullOrWhiteSpace(tenantId))
-        throw new InvalidOperationException("Tenant ID cannot be null or empty in production.");
-    return tenantId;
-});
-```
+Subscribe to `CacheDiagnostics.MeterName` and `CacheDiagnostics.ActivitySourceName`, and keep `CacheDiagnostics.IncludeSensitiveKeyTags = false` (the default) unless every key is guaranteed free of PII.
 
 ---
 
-## 12. Singleton DI Lifetime
+## 10. Singleton Provider Lifetimes
 
-Both `MemoryCacheProvider` and `HybridCacheProvider` must be registered as **Singletons**. The provided DI extension methods configure this automatically. When manually instantiating providers outside DI, ensure they are held as singletons or disposed via `using`.
-
-```csharp
-// ✅ Correct: Singleton via DI
-services.AddMemoryCacheProvider();
-
-// ✅ Correct: Scoped lifecycle with using in standalone tools or tests
-using var cache = new MemoryCacheProvider();
-
-// ❌ Incorrect: Transient instantiation per request destroys in-memory cache and stampede locks
-var cache = new MemoryCacheProvider(); // Inside controller or request handler
-```
+`MemoryCacheProvider`, `HybridCacheProvider`, `MicrosoftHybridCacheProvider`, `RedisCacheProvider`, and `TenantPartitionedCacheProvider` must be registered as **Singletons** (the built-in DI extensions enforce this automatically). `ICacheInvalidator` is registered as **Scoped** for command handlers.

@@ -71,7 +71,7 @@ All methods on `ICacheProvider` return `Task<Result<T>>` or `Task<Result<bool>>`
 ### Invariant 3: Multi-Tenant Keyspace Isolation
 > *Cache keys MUST support deterministic tenant prefixing to prevent cross-tenant cache pollution or data disclosure.*
 
-In a multi-company, multi-tenant platform (such as OpusHydra), cached entities must never share un-scoped keys. `EricksonLopez.Caching` provides prefix-based keyspacing and batch invalidation primitives (`RemoveByPrefixAsync`, `InvalidateByPrefixAsync`) so that tenant data eviction is instantaneous, deterministic, and isolated.
+In a multi-company, multi-tenant platform (such as an enterprise ERP or SaaS platform), cached entities must never share un-scoped keys. `EricksonLopez.Caching` provides prefix-based keyspacing and batch invalidation primitives (`RemoveByPrefixAsync`, `InvalidateByPrefixAsync`) so that tenant data eviction is instantaneous, deterministic, and isolated.
 
 ### Invariant 4: Decoupled Event-Driven Invalidation (`ICacheInvalidator`)
 > *Write operations and command handlers MUST NOT couple directly to physical cache key formats or storage engines.*
@@ -92,7 +92,7 @@ All serialization pathways are compatible with `System.Text.Json` source generat
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                   Consumer Application                      │
-│         (OpusHydra / Minimal APIs / Dapper Repos)           │
+│     (Enterprise APIs / Minimal APIs / Dapper Repos)         │
 └──────────────────────────────┬──────────────────────────────┘
                                │ depends on
                                ▼
@@ -166,4 +166,4 @@ All serialization pathways are compatible with `System.Text.Json` source generat
 - [ADR-006: Exclusion of Redis Pub/Sub Backplane from Core](./adr/adr-006-backplane-excluded-from-core.md)
 
 ---
-*For the comprehensive sequential guide, refer to the [Architecture and Sequential Reading Roadmap](./README.md).*
+*For the comprehensive sequential guide, refer to the [Architecture and Sequential Reading Guide](./readme.md).*

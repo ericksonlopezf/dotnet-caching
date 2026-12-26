@@ -12,6 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   compliance-and-fast-checks:
     name: Compliance & Fast Checks
@@ -35,7 +38,7 @@ jobs:
         run: dotnet format --verify-no-changes
 
   build-and-test:
-    name: Build & Test (Multi-TFM)
+    name: Build & Test (.NET 10 LTS)
     needs: compliance-and-fast-checks
     runs-on: ubuntu-latest
     steps:
@@ -46,8 +49,6 @@ jobs:
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: |
-            8.0.x
-            9.0.x
             10.0.x
 
       - name: Cache NuGet Packages
@@ -75,7 +76,31 @@ jobs:
               Write-Error "No coverage reports generated."
               exit 1
           }
-          Write-Host "Coverage reports successfully collected." -ForegroundColor Green
+          $pkgRates = @{}
+          foreach ($report in $coverageReports) {
+              [xml]$xml = Get-Content $report.FullName
+              foreach ($pkg in $xml.coverage.packages.package) {
+                  $name = [string]$pkg.name
+                  $line = [double]$pkg.'line-rate'
+                  $branch = [double]$pkg.'branch-rate'
+                  if (-not $pkgRates.ContainsKey($name) -or $line -gt $pkgRates[$name].Line) {
+                      $pkgRates[$name] = @{ Line = $line; Branch = $branch }
+                  }
+              }
+          }
+          foreach ($required in @("EricksonLopez.Caching", "EricksonLopez.Caching.Redis")) {
+              if (-not $pkgRates.ContainsKey($required)) {
+                  Write-Error "Missing coverage metrics for package '$required'."
+                  exit 1
+              }
+              $m = $pkgRates[$required]
+              Write-Host ("Package {0}: Line={1:P2}, Branch={2:P2}" -f $required, $m.Line, $m.Branch)
+              if ($m.Line -lt 0.95 -or $m.Branch -lt 0.90) {
+                  Write-Error ("Coverage gate failed for '{0}' (requires Line >= 95% and Branch >= 90%)." -f $required)
+                  exit 1
+              }
+          }
+          Write-Host "Coverage thresholds (>=95% line, >=90% branch) verified." -ForegroundColor Green
 
   aot-trimming-validation:
     name: Native AOT & Trim Analysis Guard
@@ -99,7 +124,7 @@ jobs:
         run: dotnet restore EricksonLopez.Caching.slnx
 
       - name: Publish Native AOT Smoke Test
-        run: dotnet publish tests/EricksonLopez.Caching.AotSmokeTest/EricksonLopez.Caching.AotSmokeTest.csproj -c Release -r linux-x64 -f net10.0 /p:PublishAot=true /p:TreatWarningsAsErrors=true
+        run: dotnet publish tests/EricksonLopez.Caching.AotSmokeTest/EricksonLopez.Caching.AotSmokeTest.csproj -c Release -r linux-x64 -f net10.0 /p:PublishAot=true /p:TrimmerSingleWarn=false /p:TreatWarningsAsErrors=true
 
       - name: Run Native AOT Smoke Test
         run: |

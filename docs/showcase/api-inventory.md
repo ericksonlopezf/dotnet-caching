@@ -1,197 +1,154 @@
-# PHASE 1 — Comprehensive Public API Inventory
+# Public API Inventory — `EricksonLopez.Caching`
 
-> **Source of Truth:** `EricksonLopez.Caching` + `EricksonLopez.Caching.Redis`  
-> Extracted directly from production source code contracts.
-
----
-
-## Core Library — `EricksonLopez.Caching`
-
-### Interfaces
-
-| Name | Namespace | Responsibility | Dependencies | Use Cases | Complexity | In Showcase |
-|---|---|---|---|---|---|---|
-| `ICacheProvider` | `EricksonLopez.Caching` | Core cache contract with 11 methods: Get, GetOrCreate, Set, Remove, RemoveByPrefix, Exists, GetMany, SetMany, RemoveMany, Expire, Refresh | `EricksonLopez.Result` | Primary cache interface across applications | Basic | ✅ L1, L2 |
-| `ITaggedCacheProvider` | `EricksonLopez.Caching` | Extends `ICacheProvider` with `SetWithTagsAsync`, `RemoveByTagAsync`, `RemoveByTagsAsync` for semantic tag invalidation | `ICacheProvider` | Projection invalidation, CQRS models, domain clusters | Intermediate | ✅ L2, L3, L4 |
-| `ICacheInvalidator` | `EricksonLopez.Caching` | Dedicated invalidation contract: 6 methods (by key, multiple keys, prefix, multiple prefixes, tag, multiple tags) | `ICacheProvider` | CQRS Command handlers, domain event listeners | Intermediate | ✅ L3, L6 |
-| `ICacheSerializer` | `EricksonLopez.Caching` | Serialization contract with 4 methods: Serialize/Deserialize strings and UTF-8 byte spans | None | Redis serialization, custom encryption/compression | Intermediate | ✅ L8 |
+> **Source of Truth**: Extracted directly from `src/EricksonLopez.Caching/*.cs` and `src/EricksonLopez.Caching.Redis/*.cs` (`net10.0`).
+> **Scope**: 100% of public types, constructors, static factories, properties, constants, methods, overloads, and DI extension methods. Runtime/BCL synthesized members (`ToString`, `Equals`, `GetHashCode`, `GetType`, `Dispose`, `DisposeAsync`) are excluded per scanner contract except where lifecycle disposal semantics are explicitly documented.
 
 ---
 
-### Concrete Classes — Providers
+## Complete Public API Surface (9-Column Contractual Schema)
 
-| Name | Namespace | Responsibility | Dependencies | Use Cases | Complexity | In Showcase |
-|---|---|---|---|---|---|---|
-| `MemoryCacheProvider` | `EricksonLopez.Caching` | L1 in-process provider. Single-flight stampede protection via `ConcurrentDictionary` + keyed `SemaphoreSlim`. Sliding/absolute TTL, capacity compaction, background sweep | `MemoryCacheOptions`, `TimeProvider` | In-memory cache, single-instance services | Basic | ✅ L1–L7 |
-| `HybridCacheProvider` | `EricksonLopez.Caching` | L1+L2 coordinator. Reads L1 first, falls back to L2. Writes to both tiers. Graceful degradation if L2 fails | `ICacheProvider` (L1), `ICacheProvider` (L2) | Multi-tier, high-concurrency distributed apps | Advanced | ✅ L4 |
-| `TenantPartitionedCacheProvider` | `EricksonLopez.Caching` | Decorator enforcing automatic key and tag partitioning per tenant | `ICacheProvider`, `Func<string?>` tenantIdResolver | Multi-tenant SaaS, tenant data isolation | Advanced | ✅ L4 |
-| `CacheInvalidator` | `EricksonLopez.Caching` | Canonical implementation of `ICacheInvalidator` | `ICacheProvider` | Command handlers, event handlers | Intermediate | ✅ L3, L6 |
-| `SystemTextJsonCacheSerializer` | `EricksonLopez.Caching` | Default serializer based on `System.Text.Json`. Provides static `Default` instance. Compatible with Native AOT via `JsonSerializerOptions` overloads | `JsonSerializerOptions` (optional) | Automated JSON payload serialization in Redis | Basic | ✅ L8 |
+| Package | Namespace | Name & Signature | Kind | Responsibility & Invariant | Dependencies | Use Cases | Complexity | Existing Example |
+|---|---|---|---|---|---|---|---|---|
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider` | `Interface` | Core caching port enforcing `Result<T>` control flow and single-flight stampede protection. | `EricksonLopez.Result` | Primary application cache abstraction | `Basic` | `Yes (Levels/Level01_QuickStart.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.GetAsync<T>(string key, CancellationToken cancellationToken = default)` | `Method` | Reads cached entry; returns `Result<T?>.Success(default)` on miss (never `Result.Failure`). Rejects null `key` with `ArgumentNullException`. | `EricksonLopez.Result` | Read-aside lookup | `Basic` | `Yes (Levels/Level01_QuickStart.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.GetManyAsync<T>(IEnumerable<string> keys, CancellationToken cancellationToken = default)` | `Method` | Batch read returning hit dictionary; default interface method loops `GetAsync<T>` + `ExistsAsync` for stored nulls. | `EricksonLopez.Result` | Bulk catalog/projection hydration | `Intermediate` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.GetOrCreateAsync<T>(string key, Func<CancellationToken, Task<T>> factory, CacheEntryOptions? options = null, CancellationToken cancellationToken = default)` | `Method` | Single-flight read-through; invokes `factory` once per cold key under concurrent misses and propagates `OperationCanceledException`. | `CacheEntryOptions`, `EricksonLopez.Result` | High-concurrency stampede protection | `Basic` | `Yes (Levels/Level03_RealWorldUseCases.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.SetAsync<T>(string key, T value, CacheEntryOptions? options = null, CancellationToken cancellationToken = default)` | `Method` | Stores value with optional TTL, fail-safe stale window, and tags; returns `Result<bool>`. | `CacheEntryOptions`, `EricksonLopez.Result` | Explicit cache population | `Basic` | `Yes (Levels/Level01_QuickStart.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.SetManyAsync<T>(IEnumerable<KeyValuePair<string, T>> items, CacheEntryOptions? options = null, CancellationToken cancellationToken = default)` | `Method` | Batch write of key-value pairs; DIM propagates any `SetAsync` failure immediately. | `CacheEntryOptions`, `EricksonLopez.Result` | Cache warm-up and bulk preloading | `Intermediate` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.RemoveAsync(string key, CancellationToken cancellationToken = default)` | `Method` | Evicts single entry by key; returns `true` if existed and removed, `false` if absent. | `EricksonLopez.Result` | Single-entity invalidation | `Basic` | `Yes (Levels/Level01_QuickStart.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.RemoveManyAsync(IEnumerable<string> keys, CancellationToken cancellationToken = default)` | `Method` | Bulk removal returning `Result<long>` count of removed entries. | `EricksonLopez.Result` | Multi-key invalidation | `Intermediate` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.RemoveByPrefixAsync(string prefix, CancellationToken cancellationToken = default)` | `Method` | Evicts all entries matching non-empty `prefix`; rejects null/empty/whitespace `prefix` with `ArgumentException`. | `EricksonLopez.Result` | Scoped namespace/tenant sweep | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.ExistsAsync(string key, CancellationToken cancellationToken = default)` | `Method` | Checks non-expired key existence without deserializing payload; default DIM returns `Success(false)`. | `EricksonLopez.Result` | Lightweight presence check | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.ExpireAsync(string key, TimeSpan timeToLive, CancellationToken cancellationToken = default)` | `Method` | Resets absolute expiration TTL for an active key; default DIM returns `Success(false)`. | `EricksonLopez.Result` | Dynamic lease/TTL extension | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheProvider.RefreshAsync(string key, CancellationToken cancellationToken = default)` | `Method` | Refreshes sliding expiration window without modifying value; default DIM returns `Success(false)`. | `EricksonLopez.Result` | Sliding session keep-alive | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ITaggedCacheProvider` | `Interface` | Extends `ICacheProvider` with semantic tag association and multi-key tag eviction. | `ICacheProvider` | CQRS read-model projection invalidation | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ITaggedCacheProvider.SetWithTagsAsync<T>(string key, T value, IEnumerable<string> tags, CacheEntryOptions? options = null, CancellationToken cancellationToken = default)` | `Method` | Stores value associated with one or more semantic tags for bulk eviction. | `CacheEntryOptions`, `EricksonLopez.Result` | Multi-dimensional projection tagging | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ITaggedCacheProvider.RemoveByTagAsync(string tag, CancellationToken cancellationToken = default)` | `Method` | Evicts all entries associated with `tag`; rejects null/whitespace tags with `ArgumentException`. | `EricksonLopez.Result` | Aggregate-level projection purge | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ITaggedCacheProvider.RemoveByTagsAsync(IEnumerable<string> tags, CancellationToken cancellationToken = default)` | `Method` | Evicts all entries associated with any tag in `tags`. | `EricksonLopez.Result` | Cross-aggregate bulk tag purge | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheInvalidator` | `Interface` | Command-side invalidation port decoupling write handlers from cache storage mechanics. | `EricksonLopez.Result` | CQRS command/event handler invalidation | `Intermediate` | `Yes (Levels/Level03_RealWorldUseCases.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheInvalidator.InvalidateAsync(string key, CancellationToken cancellationToken = default)` | `Method` | Invalidates single key; returns `Cache.InvalidKey` failure on empty/whitespace input. | `EricksonLopez.Result` | Post-mutation key eviction | `Basic` | `Yes (Levels/Level03_RealWorldUseCases.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheInvalidator.InvalidateManyAsync(IEnumerable<string> keys, CancellationToken cancellationToken = default)` | `Method` | Invalidates multiple keys and returns removed count; DIM delegates to `InvalidateAsync`. | `EricksonLopez.Result` | Batch entity eviction | `Intermediate` | `Yes (Levels/Level03_RealWorldUseCases.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheInvalidator.InvalidateByPrefixAsync(string prefix, CancellationToken cancellationToken = default)` | `Method` | Invalidates all keys matching `prefix`; returns `Cache.InvalidPrefix` on empty/whitespace input. | `EricksonLopez.Result` | Subsystem/tenant prefix invalidation | `Intermediate` | `Yes (Levels/Level03_RealWorldUseCases.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheInvalidator.InvalidateByPrefixesAsync(IEnumerable<string> prefixes, CancellationToken cancellationToken = default)` | `Method` | Invalidates all entries matching any prefix in `prefixes`. | `EricksonLopez.Result` | Multi-subsystem invalidation | `Intermediate` | `Yes (Levels/Level03_RealWorldUseCases.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheInvalidator.InvalidateByTagAsync(string tag, CancellationToken cancellationToken = default)` | `Method` | Invalidates all entries tagged with `tag`; returns `Cache.InvalidTag` or `Cache.TagsNotSupported` on failure. | `EricksonLopez.Result` | Domain event projection purge | `Intermediate` | `Yes (Levels/Level03_RealWorldUseCases.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheInvalidator.InvalidateByTagsAsync(IEnumerable<string> tags, CancellationToken cancellationToken = default)` | `Method` | Invalidates all entries matching any tag in `tags`. | `EricksonLopez.Result` | Multi-tag projection purge | `Intermediate` | `Yes (Levels/Level03_RealWorldUseCases.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheSerializer` | `Interface` | Serialization contract supporting string and UTF-8 byte payloads for distributed stores. | `None` | Custom or AOT-safe payload encoding | `Intermediate` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheSerializer.Serialize<T>(T value)` | `Method` | Serializes `value` to string payload. | `None` | String-based distributed storage | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheSerializer.Deserialize<T>(string value)` | `Method` | Deserializes string payload into `T?`. | `None` | String-based distributed retrieval | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheSerializer.SerializeToUtf8Bytes<T>(T value)` | `Method` | Serializes `value` directly to UTF-8 byte array avoiding intermediate UTF-16 string allocation. | `None` | High-throughput Redis binary payloads | `Intermediate` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `ICacheSerializer.DeserializeFromUtf8Bytes<T>(byte[] bytes)` | `Method` | Deserializes UTF-8 byte array directly into `T?`. | `None` | High-throughput Redis binary reads | `Intermediate` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheEntryOptions` | `Options` | Expiration, fail-safe stale window, and tag metadata; enforces `0 < duration <= MaxAllowedDuration` (3650 days). | `None` | Per-entry TTL and resilience configuration | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheEntryOptions.MaxAllowedDuration` | `Field` | Static readonly ceiling (`TimeSpan.FromDays(3650)` / 10 years) for any expiration duration. | `None` | Bound checking and option validation | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheEntryOptions.AbsoluteExpirationRelativeToNow` | `Property` | Relative absolute TTL; setter validates `0 < value <= MaxAllowedDuration`. | `None` | Fixed TTL expiration | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheEntryOptions.SlidingExpiration` | `Property` | Inactivity TTL refreshed on access; setter validates `0 < value <= MaxAllowedDuration`. | `None` | Session and active hot-key sliding | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheEntryOptions.FailSafeMaxStale` | `Property` | Grace window after expiration during which stale entry is served if factory fails. | `None` | High-availability origin failure tolerance | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheEntryOptions.Tags` | `Property` | `IReadOnlyCollection<string>?` tags attached to entry for bulk invalidation. | `None` | Inline tag assignment on `SetAsync`/`GetOrCreateAsync` | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheEntryOptions.FromAbsolute(TimeSpan duration)` | `Factory` | Creates `CacheEntryOptions` with `AbsoluteExpirationRelativeToNow` set. | `None` | Concise fixed-TTL entry configuration | `Basic` | `Yes (Levels/Level01_QuickStart.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheEntryOptions.FromSliding(TimeSpan duration)` | `Factory` | Creates `CacheEntryOptions` with `SlidingExpiration` set. | `None` | Concise sliding-TTL entry configuration | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheEntryOptions.FromAbsoluteWithFailSafe(TimeSpan duration, TimeSpan maxStale)` | `Factory` | Creates `CacheEntryOptions` with both fresh TTL and fail-safe stale window. | `None` | Resilient external dependency caching | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheEntryOptions.ValidateDuration(TimeSpan duration, string paramName)` | `Method` | Protected internal guard enforcing `0 < duration <= MaxAllowedDuration`. | `None` | Subclass option validation | `Advanced` | `Yes (Levels/Level11_ComprehensiveApiCoverage.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `HybridCacheEntryOptions` | `Options` | Extends `CacheEntryOptions` with independent `LocalCacheDuration` (L1) and `DistributedCacheDuration` (L2). | `CacheEntryOptions` | Multi-tier asymmetric TTL tuning | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `HybridCacheEntryOptions.LocalCacheDuration` | `Property` | Optional L1 local memory TTL; falls back to `AbsoluteExpirationRelativeToNow`. | `CacheEntryOptions` | Short L1 stale-bounding window | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `HybridCacheEntryOptions.DistributedCacheDuration` | `Property` | Optional L2 distributed TTL; falls back to `AbsoluteExpirationRelativeToNow`. | `CacheEntryOptions` | Long-lived shared cluster TTL | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `HybridCacheEntryOptions.FromDurations(TimeSpan localDuration, TimeSpan distributedDuration)` | `Factory` | Creates `HybridCacheEntryOptions` with distinct L1 and L2 durations and sets base absolute duration to `distributedDuration`. | `CacheEntryOptions` | Quick tiered TTL construction | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheOptions` | `Options` | Configuration for `MemoryCacheProvider`: capacity limit, compaction ratio, background scan frequency, and default TTL. | `CacheEntryOptions` | L1 memory bounding and eviction tuning | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheOptions.MaxCapacity` | `Property` | Maximum entry count (`> 0`) before LRU compaction triggers; `null` = unbounded. | `None` | OOM protection under high cardinality | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheOptions.ExpirationScanFrequency` | `Property` | Background timer sweep interval (`> TimeSpan.Zero`); `null` disables timer. | `None` | Proactive memory & tag-index reclamation | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheOptions.DefaultAbsoluteExpiration` | `Property` | Default TTL (`0 < value <= MaxAllowedDuration`) when entry lacks explicit TTL/sliding options. | `CacheEntryOptions` | Global L1 default expiration policy | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheOptions.CompactPercentage` | `Property` | Eviction ratio (`0.05..0.50`, default `0.25`) when `MaxCapacity` is reached. | `None` | Tunable LRU compaction batch size | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheProvider` | `Provider` | Thread-safe L1 engine with keyed `SemaphoreSlim` single-flight, striped tag indices, LRU compaction, and fail-safe stale support. | `MemoryCacheOptions`, `TimeProvider`, `CacheDiagnostics` | In-process L1 caching | `Basic` | `Yes (Levels/Level01_QuickStart.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheProvider(TimeProvider? timeProvider = null)` | `Constructor` | Creates L1 cache with default options and optional `TimeProvider`. | `TimeProvider` | Standalone L1 or deterministic time testing | `Basic` | `Yes (Levels/Level05_Processing.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheProvider(IOptions<MemoryCacheOptions>? options, TimeProvider? timeProvider = null)` | `Constructor` | Creates L1 cache from DI `IOptions<MemoryCacheOptions>` and optional `TimeProvider`. | `IOptions<MemoryCacheOptions>`, `TimeProvider` | DI-managed singleton construction | `Basic` | `Yes (Levels/Level05_Processing.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheProvider(MemoryCacheOptions? options, TimeProvider? timeProvider = null)` | `Constructor` | Creates L1 cache with explicit `MemoryCacheOptions` and optional `TimeProvider`. | `MemoryCacheOptions`, `TimeProvider` | Direct programmatic configuration | `Basic` | `Yes (Levels/Level05_Processing.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheProvider.RemoveExpiredEntries()` | `Method` | Actively scans and evicts expired entries past fail-safe window and prunes empty tag buckets. | `CacheDiagnostics` | Manual or timer-driven cache cleanup | `Intermediate` | `Yes (Levels/Level05_Processing.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MemoryCacheProvider.Dispose()` | `Method` | Stops background cleanup timer, clears entries/tags, and enforces post-disposal `ObjectDisposedException`. | `None` | Deterministic L1 teardown | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `HybridCacheProvider` | `Provider` | Multi-tier L1+L2 coordinator with bounded L2-to-L1 promotion, fail-closed removal default, and L2 outage short-circuiting. | `ICacheProvider` (L1, L2), `CacheDiagnostics` | Multi-node L1+L2 coordination | `Advanced` | `Yes (Levels/Level04_AdvancedIntegration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `HybridCacheProvider.DefaultLocalPromotionDuration` | `Field` | Static readonly bounded L1 TTL (`30s`) applied when promoting L2 hits into L1. | `None` | Cross-replica staleness bounding | `Intermediate` | `Yes (Levels/Level11_ComprehensiveApiCoverage.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `HybridCacheProvider(ICacheProvider localCache, ICacheProvider distributedCache)` | `Constructor` | Creates hybrid provider with strict fail-closed L2 removal (`failOpenOnRemoval: false`) and 30s promotion TTL. | `ICacheProvider` | Default production hybrid setup | `Intermediate` | `Yes (Levels/Level04_AdvancedIntegration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `HybridCacheProvider(ICacheProvider localCache, ICacheProvider distributedCache, bool failOpenOnRemoval)` | `Constructor` | Creates hybrid provider with configurable L2 removal fault tolerance (`failOpenOnRemoval`). | `ICacheProvider` | Best-effort vs strict L2 invalidation | `Advanced` | `Yes (Levels/Level04_AdvancedIntegration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `HybridCacheProvider(ICacheProvider localCache, ICacheProvider distributedCache, bool failOpenOnRemoval, TimeSpan? defaultLocalPromotionDuration)` | `Constructor` | Creates hybrid provider with custom `failOpenOnRemoval` and custom L2-to-L1 promotion TTL. | `ICacheProvider` | Custom L1 staleness window tuning | `Advanced` | `Yes (Levels/Level04_AdvancedIntegration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MicrosoftHybridCacheProvider` | `Provider` | Enterprise `ITaggedCacheProvider` backed by `Microsoft.Extensions.Caching.Hybrid.HybridCache` with `Result<T>`, OTel, and tenant tagging. | `HybridCache`, `IMemoryCache?`, `IDistributedCache?`, `TimeProvider` | Native .NET 10 `HybridCache` adoption (`ADR-050`) | `Advanced` | `Yes (Levels/Level04_AdvancedIntegration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MicrosoftHybridCacheProvider(HybridCache hybridCache, TimeProvider? timeProvider = null)` | `Constructor` | Creates provider wrapping `HybridCache` without direct L1/L2 existence probes. | `HybridCache`, `TimeProvider` | Standard `HybridCache` wrapper | `Intermediate` | `Yes (Levels/Level04_AdvancedIntegration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `MicrosoftHybridCacheProvider(HybridCache hybridCache, IMemoryCache? localCache, IDistributedCache? distributedCache, TimeProvider? timeProvider = null)` | `Constructor` | Creates provider wrapping `HybridCache` with optional direct L1/L2 probes for `ExistsAsync` and cached-null detection. | `HybridCache`, `IMemoryCache?`, `IDistributedCache?`, `TimeProvider` | Full-fidelity `ExistsAsync` + DI activation | `Advanced` | `Yes (Levels/Level11_ComprehensiveApiCoverage.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `TenantPartitionedCacheProvider` | `Provider` | Fail-closed multi-tenant decorator prefixing keys (`tenant:{escaped}:{key}`) and tags (`tenant:{escaped}:tag:{tag}`); throws `InvalidOperationException` on empty tenant. | `ICacheProvider`, `Func<string?>` | Multi-tenant SaaS keyspace isolation | `Advanced` | `Yes (Levels/Level04_AdvancedIntegration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `TenantPartitionedCacheProvider(ICacheProvider innerProvider, Func<string?> tenantIdResolver)` | `Constructor` | Wraps `innerProvider` with per-operation dynamic tenant resolution. | `ICacheProvider` | Request-scoped tenant isolation | `Intermediate` | `Yes (Levels/Level04_AdvancedIntegration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `TenantPartitionedCacheProvider.ClearCurrentTenantAsync(CancellationToken cancellationToken = default)` | `Method` | Evicts all cache entries exclusively under the active resolved tenant root prefix (`tenant:{escaped}:`). | `ICacheProvider`, `EricksonLopez.Result` | Tenant offboarding or full-tenant purge | `Intermediate` | `Yes (Levels/Level04_AdvancedIntegration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheInvalidator` | `Service` | Canonical `ICacheInvalidator` implementation delegating key/prefix/tag evictions to `ICacheProvider` with `[LoggerMessage]` logging. | `ICacheProvider`, `ILogger<CacheInvalidator>?` | CQRS command/event handler invalidation | `Basic` | `Yes (Levels/Level03_RealWorldUseCases.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheInvalidator(ICacheProvider cacheProvider, ILogger<CacheInvalidator>? logger = null)` | `Constructor` | Initializes invalidator around `cacheProvider` and optional structured logger. | `ICacheProvider`, `ILogger<CacheInvalidator>?` | DI or manual invalidator setup | `Basic` | `Yes (Levels/Level03_RealWorldUseCases.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `SystemTextJsonCacheSerializer` | `Serializer` | Default `ICacheSerializer` using `System.Text.Json`; supports reflection-free `JsonSerializerContext` for Native AOT. | `JsonSerializerContext` or `JsonSerializerOptions` | JSON / UTF-8 serialization for Redis | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `SystemTextJsonCacheSerializer.Default` | `Property` | Singleton default serializer using `JsonSerializerOptions.Default` (JIT fallback). | `None` | Non-AOT rapid prototyping | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `SystemTextJsonCacheSerializer(JsonSerializerContext context)` | `Constructor` | Initializes reflection-free serializer resolving `JsonTypeInfo<T>` from source-generated `JsonSerializerContext`. | `JsonSerializerContext` | Native AOT production serialization | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `SystemTextJsonCacheSerializer(JsonSerializerOptions? options = null)` | `Constructor` | Initializes serializer with custom `JsonSerializerOptions` (supports `TypeInfoResolverChain`). | `JsonSerializerOptions` | Custom naming/converter policies | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `JsonTypeInfoHybridCacheSerializer<T>` | `Serializer` | Native AOT `IHybridCacheSerializer<T>` backed by source-generated `JsonTypeInfo<T>` with zero runtime reflection. | `JsonTypeInfo<T>`, `IBufferWriter<byte>` | `Microsoft.Extensions.Caching.Hybrid` AOT serialization | `Advanced` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `JsonTypeInfoHybridCacheSerializer<T>(JsonTypeInfo<T> typeInfo)` | `Constructor` | Creates typed AOT serializer from `JsonTypeInfo<T>`. | `JsonTypeInfo<T>` | Explicit per-type `HybridCache` serializer | `Advanced` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `JsonTypeInfoHybridCacheSerializer<T>.Serialize(T value, IBufferWriter<byte> target)` | `Method` | Writes UTF-8 JSON directly to `IBufferWriter<byte>` using `Utf8JsonWriter`. | `JsonTypeInfo<T>`, `IBufferWriter<byte>` | Zero-copy `HybridCache` writes | `Advanced` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `JsonTypeInfoHybridCacheSerializer<T>.Deserialize(ReadOnlySequence<byte> source)` | `Method` | Reads UTF-8 JSON from `ReadOnlySequence<byte>` using `Utf8JsonReader`. | `JsonTypeInfo<T>` | Zero-copy `HybridCache` reads | `Advanced` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `SystemTextJsonHybridCacheSerializerFactory` | `Factory` | `IHybridCacheSerializerFactory` resolving `JsonTypeInfo<T>` from a `JsonSerializerContext` without reflection. | `JsonSerializerContext` | Native AOT `HybridCache` serializer factory | `Advanced` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `SystemTextJsonHybridCacheSerializerFactory(JsonSerializerContext context)` | `Constructor` | Creates serializer factory bound to source-generated `JsonSerializerContext`. | `JsonSerializerContext` | `IHybridCacheBuilder.AddSerializerFactory` | `Advanced` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `SystemTextJsonHybridCacheSerializerFactory.TryCreateSerializer<T>(out IHybridCacheSerializer<T>? serializer)` | `Method` | Attempts to resolve `JsonTypeInfo<T>` from context and return `JsonTypeInfoHybridCacheSerializer<T>`. | `JsonTypeInfoHybridCacheSerializer<T>` | Dynamic per-type AOT resolution in `HybridCache` | `Advanced` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics` | `Diagnostics` | Static OpenTelemetry instrumentation (`Meter` + `ActivitySource` v2.0.0) with default PII key redaction. | `System.Diagnostics` | Metrics (`cache.*`) and distributed trace spans | `Intermediate` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics.MeterName` | `Field` | Constant `"EricksonLopez.Caching"` OpenTelemetry Meter name. | `None` | `AddMeter(CacheDiagnostics.MeterName)` | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics.ActivitySourceName` | `Field` | Constant `"EricksonLopez.Caching"` OpenTelemetry ActivitySource name. | `None` | `AddSource(CacheDiagnostics.ActivitySourceName)` | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics.ActivitySource` | `Field` | Static readonly `ActivitySource("EricksonLopez.Caching", "2.0.0")`. | `None` | Listener subscription & custom spans | `Intermediate` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics.IncludeSensitiveKeyTags` | `Property` | Thread-safe flag controlling raw `cache.key` span tag emission; defaults to `false` (`"[redacted]"`). | `None` | PII redaction toggle in non-PII environments | `Intermediate` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics.StartActivity(string operation, string provider, string key, bool? includeSensitiveKey = null)` | `Method` | Starts trace span when listeners exist; redacts `cache.key` unless opted in globally or per-call. | `None` | Provider and custom cache tracing | `Intermediate` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics.RecordHit(string provider, string operation = "get")` | `Method` | Increments `cache.hits` counter with allocation-free `TagList`. | `None` | Custom provider hit instrumentation | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics.RecordMiss(string provider, string operation = "get")` | `Method` | Increments `cache.misses` counter with allocation-free `TagList`. | `None` | Custom provider miss instrumentation | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics.RecordStampedePrevented(string provider)` | `Method` | Increments `cache.stampedes_prevented` counter. | `None` | Single-flight coalescing telemetry | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics.RecordEviction(string provider, string reason, long count = 1)` | `Method` | Increments `cache.evictions` counter when `count > 0`. | `None` | Eviction reason observability | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CacheDiagnostics.RecordError(string provider, string errorCode)` | `Method` | Increments `cache.errors` counter with `error.code` tag. | `None` | Infrastructure fault alerting | `Basic` | `Yes (Levels/Level08_Customization.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CachingServiceCollectionExtensions.AddMemoryCacheProvider(this IServiceCollection services)` | `Extension` | Registers singleton `MemoryCacheProvider`, `ICacheProvider`, and `ITaggedCacheProvider` via `TryAddSingleton`. | `IServiceCollection` | Minimal L1 DI registration | `Basic` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CachingServiceCollectionExtensions.AddMemoryCacheProvider(this IServiceCollection services, Action<MemoryCacheOptions>? configure)` | `Extension` | Registers `MemoryCacheProvider` with optional `MemoryCacheOptions` configurator. | `IServiceCollection`, `MemoryCacheOptions` | Capacity-bounded L1 DI setup | `Basic` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CachingServiceCollectionExtensions.AddCacheInvalidator(this IServiceCollection services)` | `Extension` | Registers canonical `CacheInvalidator` as scoped `ICacheInvalidator`. | `IServiceCollection` | Default invalidation DI setup | `Basic` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CachingServiceCollectionExtensions.AddCacheInvalidator<TInvalidator>(this IServiceCollection services)` | `Extension` | Registers custom `TInvalidator` (`PublicConstructors` preserved for trimming) as scoped `ICacheInvalidator`. | `IServiceCollection` | Custom invalidation seam replacement | `Intermediate` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CachingServiceCollectionExtensions.AddHybridCache(this IServiceCollection services, Func<IServiceProvider, ICacheProvider> localCacheFactory, Func<IServiceProvider, ICacheProvider> distributedCacheFactory)` | `Extension` | Registers `HybridCacheProvider` coordinating L1/L2 factories and automatically re-applies prior tenant partitioning. | `IServiceCollection`, `HybridCacheProvider` | Custom L1 + L2 hybrid DI composition | `Intermediate` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CachingServiceCollectionExtensions.AddMicrosoftHybridCache(this IServiceCollection services, Action<Microsoft.Extensions.Caching.Hybrid.HybridCacheOptions>? configure = null, JsonSerializerContext? jsonSerializerContext = null)` | `Extension` | Registers Microsoft `HybridCache` + `MicrosoftHybridCacheProvider`, optional AOT `SystemTextJsonHybridCacheSerializerFactory`, and preserves tenant partitioning. | `IServiceCollection`, `Microsoft.Extensions.Caching.Hybrid` | Standard .NET 10 `HybridCache` DI setup | `Advanced` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CachingServiceCollectionExtensions.AddTenantPartitionedCache(this IServiceCollection services, Func<IServiceProvider, string?> tenantIdResolver)` | `Extension` | Decorates active `ICacheProvider` with `TenantPartitionedCacheProvider` preserving service lifetime and storing tenant marker. | `IServiceCollection`, `TenantPartitionedCacheProvider` | Multi-tenant DI isolation | `Advanced` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching` | `EricksonLopez.Caching` | `CachingServiceCollectionExtensions.ReapplyTenantPartitionIfConfigured(IServiceCollection services)` | `Method` | Re-wraps the latest `ICacheProvider` registration with `TenantPartitionedCacheProvider` when a tenant marker is present. | `IServiceCollection` | Custom satellite provider registration chaining | `Advanced` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions` | `Options` | Redis L2 configuration (`Configuration`, `InstanceName`, `Database`, retry, lock lease, `Serializer`, `JsonSerializerContext`, `FailOpen`) with eager bounds validation. | `ICacheSerializer`, `JsonSerializerContext`, `CacheEntryOptions` | L2 Redis tuning and AOT configuration | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.Configuration` | `Property` | StackExchange.Redis connection string; rejects null/whitespace (`ArgumentException`). | `None` | Endpoint and connection options | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.InstanceName` | `Property` | Optional namespace prefix prepended to keys (trailing `:` normalized). | `None` | Multi-service shared Redis isolation | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.DefaultAbsoluteExpiration` | `Property` | Default TTL (`0 < value <= MaxAllowedDuration`, default 5m). | `CacheEntryOptions` | Global Redis default TTL | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.Database` | `Property` | Logical Redis DB index (`>= -1`, default `0`). | `None` | Logical DB separation | `Basic` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.MaxRetries` | `Property` | Retry count (`>= 0`, default `3`) for transient Redis/timeout faults. | `None` | Transient fault resilience | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.RetryDelay` | `Property` | Base delay (`>= 0`, `<= MaxAllowedDuration`, default 100ms) for exponential full-jitter backoff. | `None` | Retry storm mitigation | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.LockTimeout` | `Property` | Distributed `SETNX` stampede lock TTL (`> 0`, default 30s). | `None` | Deadlock prevention on crashed lock holder | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.LockRetryInterval` | `Property` | Base jittered polling interval (`> 0`, default 50ms) for waiting nodes. | `None` | Contention polling tuning | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.MaxLockWaitTime` | `Property` | Maximum total wait (`>= 0`, default 30s) before fallback factory execution. | `None` | Tail latency bounding | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.Serializer` | `Property` | Custom `ICacheSerializer` override; takes precedence over `JsonSerializerContext`. | `ICacheSerializer` | Custom encryption/compression codecs | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.JsonSerializerContext` | `Property` | Source-generated `JsonSerializerContext` used to build AOT-safe `SystemTextJsonCacheSerializer` when `Serializer` is null. | `JsonSerializerContext` | Zero-reflection Native AOT Redis serialization | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheOptions.FailOpen` | `Property` | When `true`, read operations return `Success(default)` on Redis outage instead of `Result.Failure`. | `None` | High-availability read degradation | `Intermediate` | `Yes (Levels/Level02_Configuration.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheProvider` | `Provider` | L2 Redis `ITaggedCacheProvider` with `SETNX` + Lua unlock leases, sliding `:__sliding` metadata, Cluster-safe prefix/tag eviction, and reserved key validation. | `IConnectionMultiplexer`, `RedisCacheOptions`, `ILogger`, `ICacheSerializer` | Multi-instance distributed caching | `Advanced` | `Yes (Levels/Level06_ErrorHandling.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheProvider(IConnectionMultiplexer connection, IOptions<RedisCacheOptions> options, ILogger<RedisCacheProvider> logger, ICacheSerializer? serializer = null)` | `Constructor` | Creates L2 Redis provider using externally managed multiplexer. | `IConnectionMultiplexer`, `RedisCacheOptions`, `ILogger`, `ICacheSerializer?` | DI or custom multiplexer construction | `Intermediate` | `Yes (Levels/Level11_ComprehensiveApiCoverage.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheProvider(IConnectionMultiplexer connection, IOptions<RedisCacheOptions> options, ILogger<RedisCacheProvider> logger, ICacheSerializer? serializer, TimeProvider? timeProvider)` | `Constructor` | Creates L2 Redis provider with explicit `TimeProvider` for deterministic sliding/retry timing. | `IConnectionMultiplexer`, `RedisCacheOptions`, `ILogger`, `TimeProvider?` | Deterministic timing and DI resolution | `Advanced` | `Yes (Levels/Level06_ErrorHandling.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisCacheProvider.Dispose()` / `DisposeAsync()` | `Method` | Marks provider disposed (throwing `ObjectDisposedException` on future calls), frees idle local locks, and disposes owned multiplexer if created via connection string. | `None` | Deterministic resource teardown | `Intermediate` | `Yes (Levels/Level11_ComprehensiveApiCoverage.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache` | `Adapter` | Native AOT `IBufferDistributedCache` and `IDistributedCache` implementation over Redis Hash metadata (`absexp`, `sldexp`, `data`). | `IConnectionMultiplexer`, `RedisCacheOptions`, `TimeProvider?` | L2 backing store for `MicrosoftHybridCacheProvider` | `Advanced` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache(IConnectionMultiplexer connection, IOptions<RedisCacheOptions> options, TimeProvider? timeProvider = null)` | `Constructor` | Initializes buffer-capable distributed cache over `IConnectionMultiplexer`. | `IConnectionMultiplexer`, `IOptions<RedisCacheOptions>`, `TimeProvider?` | Direct or DI-managed `IBufferDistributedCache` | `Intermediate` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.Get(string key)` | `Method` | Synchronously retrieves entry bytes and refreshes sliding TTL if configured. | `None` | Synchronous `IDistributedCache` reads | `Basic` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.GetAsync(string key, CancellationToken token = default)` | `Method` | Asynchronously retrieves entry bytes and refreshes sliding TTL. | `None` | Async `IDistributedCache` reads | `Basic` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.TryGet(string key, IBufferWriter<byte> destination)` | `Method` | Writes cached payload into caller-supplied `IBufferWriter<byte>` synchronously. | `IBufferWriter<byte>` | Pooled buffer reads via `IBufferDistributedCache` | `Advanced` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.TryGetAsync(string key, IBufferWriter<byte> destination, CancellationToken token = default)` | `Method` | Writes cached payload into `IBufferWriter<byte>` asynchronously returning `ValueTask<bool>`. | `IBufferWriter<byte>` | Low-allocation `HybridCache` L2 reads | `Advanced` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.Set(string key, byte[] value, DistributedCacheEntryOptions options)` | `Method` | Synchronously stores byte array with absolute/sliding metadata in Redis Hash. | `DistributedCacheEntryOptions` | Synchronous `IDistributedCache` writes | `Basic` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default)` | `Method` | Asynchronously stores byte array with expiration metadata. | `DistributedCacheEntryOptions` | Async `IDistributedCache` writes | `Basic` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.Set(string key, ReadOnlySequence<byte> value, DistributedCacheEntryOptions options)` | `Method` | Synchronously stores `ReadOnlySequence<byte>` payload via `IBufferDistributedCache`. | `DistributedCacheEntryOptions` | Buffer-sequence sync writes | `Advanced` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.SetAsync(string key, ReadOnlySequence<byte> value, DistributedCacheEntryOptions options, CancellationToken token = default)` | `Method` | Asynchronously stores `ReadOnlySequence<byte>` payload returning `ValueTask`. | `DistributedCacheEntryOptions` | Low-allocation `HybridCache` L2 writes | `Advanced` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.Refresh(string key)` | `Method` | Synchronously refreshes sliding expiration TTL in Redis without returning data. | `None` | Sync session keep-alive | `Basic` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.RefreshAsync(string key, CancellationToken token = default)` | `Method` | Asynchronously refreshes sliding expiration TTL without returning data. | `None` | Async session keep-alive | `Basic` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.Remove(string key)` | `Method` | Synchronously deletes Redis Hash entry. | `None` | Sync distributed removal | `Basic` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `RedisDistributedCache.RemoveAsync(string key, CancellationToken token = default)` | `Method` | Asynchronously deletes Redis Hash entry. | `None` | Async distributed removal | `Basic` | `Yes (Levels/Level07_Scalability.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `CachingRedisServiceCollectionExtensions.AddRedisCaching(this IServiceCollection services, Action<RedisCacheOptions> configure)` | `Extension` | Registers `RedisCacheProvider`, `RedisDistributedCache`, `ICacheSerializer`, and `IConnectionMultiplexer` from options string; re-applies tenant partitioning. | `IServiceCollection`, `RedisCacheOptions` | Standard Redis L2 DI setup | `Intermediate` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `CachingRedisServiceCollectionExtensions.AddRedisCaching(this IServiceCollection services, IConnectionMultiplexer connectionMultiplexer, Action<RedisCacheOptions>? configure = null)` | `Extension` | Registers `RedisCacheProvider` using caller-supplied `IConnectionMultiplexer`. | `IServiceCollection`, `IConnectionMultiplexer` | Shared multiplexer DI integration | `Intermediate` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `CachingRedisServiceCollectionExtensions.AddRedisCaching(this IServiceCollection services, Func<IServiceProvider, IConnectionMultiplexer> connectionMultiplexerFactory, Action<RedisCacheOptions>? configure = null)` | `Extension` | Registers `RedisCacheProvider` using deferred multiplexer factory delegate. | `IServiceCollection`, `IConnectionMultiplexer` | Lazy/pre-warmed multiplexer resolution | `Advanced` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `CachingRedisServiceCollectionExtensions.AddRedisDistributedCache(this IServiceCollection services, Action<RedisCacheOptions> configure)` | `Extension` | Registers `RedisDistributedCache` as `IDistributedCache` + `IBufferDistributedCache` without replacing `ICacheProvider`. | `IServiceCollection`, `RedisCacheOptions` | L2 backend for `AddMicrosoftHybridCache` | `Intermediate` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `CachingRedisServiceCollectionExtensions.AddRedisDistributedCache(this IServiceCollection services, IConnectionMultiplexer connectionMultiplexer, Action<RedisCacheOptions>? configure = null)` | `Extension` | Registers `RedisDistributedCache` with existing `IConnectionMultiplexer` without replacing `ICacheProvider`. | `IServiceCollection`, `IConnectionMultiplexer` | Shared multiplexer for `HybridCache` L2 | `Intermediate` | `Yes (Levels/Level09_DependencyInjection.cs)` |
+| `EricksonLopez.Caching.Redis` | `EricksonLopez.Caching.Redis` | `CachingRedisServiceCollectionExtensions.AddRedisDistributedCache(this IServiceCollection services, Func<IServiceProvider, IConnectionMultiplexer> connectionMultiplexerFactory, Action<RedisCacheOptions>? configure = null)` | `Extension` | Registers `RedisDistributedCache` with factory-resolved `IConnectionMultiplexer` without replacing `ICacheProvider`. | `IServiceCollection`, `IConnectionMultiplexer` | Deferred multiplexer for `HybridCache` L2 | `Advanced` | `Yes (Levels/Level09_DependencyInjection.cs)` |
 
 ---
 
-### MemoryCacheProvider Constructors
+## Scope Boundaries & Capability Gaps
 
-| Overload | Parameters | In Showcase |
+| Boundary / Pattern | Status | Architectural Rationale |
 |---|---|---|
-| `MemoryCacheProvider()` | Parameterless (uses System clock & default options) | ✅ L5 |
-| `MemoryCacheProvider(TimeProvider)` | `TimeProvider timeProvider` | ✅ L5 |
-| `MemoryCacheProvider(MemoryCacheOptions, TimeProvider?)` | `MemoryCacheOptions options, TimeProvider? timeProvider = null` | ✅ L5 |
-| `MemoryCacheProvider(IOptions<MemoryCacheOptions>, TimeProvider?)` | `IOptions<MemoryCacheOptions> options, TimeProvider? timeProvider = null` | ✅ L5 |
-
----
-
-### Methods of ICacheProvider
-
-| Method | Signature | Return | In Showcase |
-|---|---|---|---|
-| `GetAsync<T>` | `(string key, CancellationToken ct = default)` | `Task<Result<T?>>` | ✅ L1, L2 |
-| `GetOrCreateAsync<T>` | `(string key, Func<CancellationToken, Task<T>> factory, CacheEntryOptions? options, CancellationToken ct)` | `Task<Result<T>>` | ✅ L1–L5 |
-| `SetAsync<T>` | `(string key, T value, CacheEntryOptions? options, CancellationToken ct)` | `Task<Result<bool>>` | ✅ L1, L2 |
-| `RemoveAsync` | `(string key, CancellationToken ct)` | `Task<Result<bool>>` | ✅ L1, L2 |
-| `RemoveByPrefixAsync` | `(string prefix, CancellationToken ct)` | `Task<Result<long>>` | ✅ L2, L3 |
-| `ExistsAsync` | `(string key, CancellationToken ct)` | `Task<Result<bool>>` | ✅ L2, L4 |
-| `GetManyAsync<T>` | `(IEnumerable<string> keys, CancellationToken ct)` | `Task<Result<IReadOnlyDictionary<string, T>>>` | ✅ L2, L7 |
-| `SetManyAsync<T>` | `(IEnumerable<KeyValuePair<string, T>> items, CacheEntryOptions? options, CancellationToken ct)` | `Task<Result<bool>>` | ✅ L2, L7 |
-| `RemoveManyAsync` | `(IEnumerable<string> keys, CancellationToken ct)` | `Task<Result<long>>` | ✅ L2, L7 |
-| `ExpireAsync` | `(string key, TimeSpan timeToLive, CancellationToken ct)` | `Task<Result<bool>>` | ✅ L2, L4 |
-| `RefreshAsync` | `(string key, CancellationToken ct)` | `Task<Result<bool>>` | ✅ L2, L4 |
-
----
-
-### Additional Methods — ITaggedCacheProvider
-
-| Method | Signature | Return | In Showcase |
-|---|---|---|---|
-| `SetWithTagsAsync<T>` | `(string key, T value, IEnumerable<string> tags, CacheEntryOptions? options, CancellationToken ct)` | `Task<Result<bool>>` | ✅ L2, L3, L4 |
-| `RemoveByTagAsync` | `(string tag, CancellationToken ct)` | `Task<Result<long>>` | ✅ L2, L3, L4 |
-| `RemoveByTagsAsync` | `(IEnumerable<string> tags, CancellationToken ct)` | `Task<Result<long>>` | ✅ L2, L3, L4 |
-
----
-
-### Methods — ICacheInvalidator
-
-| Method | Signature | Return | In Showcase |
-|---|---|---|---|
-| `InvalidateAsync` | `(string key, CancellationToken ct)` | `Task<Result<bool>>` | ✅ L3 |
-| `InvalidateManyAsync` | `(IEnumerable<string> keys, CancellationToken ct)` | `Task<Result<long>>` | ✅ L3 |
-| `InvalidateByPrefixAsync` | `(string prefix, CancellationToken ct)` | `Task<Result<long>>` | ✅ L3 |
-| `InvalidateByPrefixesAsync` | `(IEnumerable<string> prefixes, CancellationToken ct)` | `Task<Result<long>>` | ✅ L3 |
-| `InvalidateByTagAsync` | `(string tag, CancellationToken ct)` | `Task<Result<long>>` | ✅ L3 |
-| `InvalidateByTagsAsync` | `(IEnumerable<string> tags, CancellationToken ct)` | `Task<Result<long>>` | ✅ L3 |
-
----
-
-### Methods — ICacheSerializer
-
-| Method | Signature | Return | In Showcase |
-|---|---|---|---|
-| `Serialize<T>` | `(T value)` | `string` | ✅ L8 |
-| `Deserialize<T>` | `(string value)` | `T?` | ✅ L8 |
-| `SerializeToUtf8Bytes<T>` | `(T value)` | `byte[]` | ✅ L8 |
-| `DeserializeFromUtf8Bytes<T>` | `(byte[] bytes)` | `T?` | ✅ L8 |
-
----
-
-### Configuration Classes
-
-| Name | Namespace | Responsibility | Properties | Complexity | In Showcase |
-|---|---|---|---|---|---|
-| `CacheEntryOptions` | `EricksonLopez.Caching` | Cache entry options | `AbsoluteExpirationRelativeToNow`, `SlidingExpiration`, `FailSafeMaxStale`, `Tags`, `MaxAllowedDuration` (const) | Basic | ✅ L1, L2 |
-| `HybridCacheEntryOptions` | `EricksonLopez.Caching` | Extends `CacheEntryOptions` with independent TTLs per tier | `LocalCacheDuration`, `DistributedCacheDuration` (+ inherited) | Intermediate | ✅ L2, L4 |
-| `MemoryCacheOptions` | `EricksonLopez.Caching` | L1 provider configuration | `MaxCapacity`, `ExpirationScanFrequency`, `CompactPercentage` | Basic | ✅ L2, L5 |
-
----
-
-### Diagnostics — CacheDiagnostics
-
-| Member | Type | In Showcase |
-|---|---|---|
-| `MeterName` | `const string = "EricksonLopez.Caching"` | ✅ L8 |
-| `ActivitySourceName` | `const string = "EricksonLopez.Caching"` | ✅ L8 |
-| `ActivitySource` | `ActivitySource` (property) | ✅ L8 |
-| `StartActivity(string op, string provider, string key)` | `Activity?` | ✅ L8 |
-| `RecordHit(string provider, string? operation)` | `void` | ✅ L8 |
-| `RecordMiss(string provider, string? operation)` | `void` | ✅ L8 |
-| `RecordStampedePrevented(string provider)` | `void` | ✅ L8 |
-| `RecordEviction(string provider, string reason, long count)` | `void` | ✅ L8 |
-| `RecordError(string provider, string errorCode)` | `void` | ✅ L8 |
-
----
-
-### Extension Methods — `CachingServiceCollectionExtensions`
-
-| Method | Namespace | Overload | In Showcase |
-|---|---|---|---|
-| `AddMemoryCacheProvider()` | `EricksonLopez.Caching` | Parameterless | ✅ L9 |
-| `AddMemoryCacheProvider(Action<MemoryCacheOptions>)` | `EricksonLopez.Caching` | With options configurator | ✅ L9 |
-| `AddCacheInvalidator()` | `EricksonLopez.Caching` | Registers default `CacheInvalidator` | ✅ L9 |
-| `AddCacheInvalidator<TInvalidator>()` | `EricksonLopez.Caching` | Registers custom invalidator | ✅ L9 |
-| `AddHybridCache(...)` | `EricksonLopez.Caching` | Factory L1 + Factory L2 | ✅ L9 |
-| `AddTenantPartitionedCache(Func<IServiceProvider, string?>)` | `EricksonLopez.Caching` | Dynamic tenant resolver delegate | ✅ L9 |
-
----
-
-## Infrastructure Library — `EricksonLopez.Caching.Redis`
-
-### Concrete Provider
-
-| Name | Namespace | Responsibility | Dependencies | Use Cases | Complexity | In Showcase |
-|---|---|---|---|---|---|---|
-| `RedisCacheProvider` | `EricksonLopez.Caching.Redis` | L2 Redis distributed provider. Atomic Lua scripts for distributed stampede lock leases, exponential backoff retries, prefix eviction, tag eviction | `IConnectionMultiplexer`, `RedisCacheOptions`, `ILogger`, `ICacheSerializer` | Multi-instance applications, distributed caching | Advanced | ✅ L9 (DI) |
-
----
-
-### Redis Options
-
-| Name | Namespace | Properties | Complexity | In Showcase |
-|---|---|---|---|---|
-| `RedisCacheOptions` | `EricksonLopez.Caching.Redis` | `Configuration`, `InstanceName`, `DefaultAbsoluteExpiration`, `Database`, `MaxRetries`, `RetryDelay`, `LockTimeout`, `LockRetryInterval`, `MaxLockWaitTime`, `Serializer`, `FailOpen` | Intermediate | ✅ L2, L9 |
-
----
-
-### Redis DI Extension Methods
-
-| Method | Overload | In Showcase |
-|---|---|---|
-| `AddRedisCaching(Action<RedisCacheOptions>)` | Overload 1: Connection string configured in options | ✅ L9 |
-| `AddRedisCaching(IConnectionMultiplexer, Action<RedisCacheOptions>?)` | Overload 2: External multiplexer instance | ✅ L9 |
-| `AddRedisCaching(Func<IServiceProvider, IConnectionMultiplexer>, Action<RedisCacheOptions>?)` | Overload 3: Factory delegate resolving multiplexer | ✅ L9 |
-
----
-
-## Recognized Error Codes
-
-| Code | Description | Provider | In Showcase |
-|---|---|---|---|
-| `Cache.Memory.FactoryFailed` | Factory delegate threw an exception without fail-safe stale value | Memory | ✅ L6 |
-| `Cache.InvalidTimeToLive` | TTL <= 0 supplied to `ExpireAsync` | Memory | ✅ L6 |
-| `Cache.InvalidKey` | Key is null, empty, or whitespace in `ICacheInvalidator` | Memory | ✅ L6 |
-| `Cache.InvalidPrefix` | Prefix is null, empty, or whitespace in `ICacheInvalidator` | Memory | ✅ L6 |
-| `Cache.InvalidTag` | Tag is null, empty, or whitespace in `ICacheInvalidator` | Memory | ✅ L6 |
-| `Cache.TagsNotSupported` | Underlying cache provider does not implement `ITaggedCacheProvider` | Any | ✅ L6 |
-| `Cache.Redis.ConnectionFailed` | Redis connection or socket failed | Redis | ✅ L8 |
-| `Cache.Redis.FactoryFailed` | Factory failed during `GetOrCreateAsync` in Redis | Redis | ✅ L8 |
-| `Cache.Redis.DeserializationFailed` | Failed deserializing Redis payload | Redis | ✅ L8 |
-| `Cache.Redis.SerializationFailed` | Failed serializing payload for Redis | Redis | ✅ L8 |
-
----
-
-## Coverage Summary
-
-| Category | Total Elements | Covered in Showcase | % |
-|---|---|---|---|
-| Interfaces | 4 | 4 | 100% |
-| Providers | 5 | 5 | 100% |
-| `ICacheProvider` Methods | 11 | 11 | 100% |
-| `ITaggedCacheProvider` Methods | 3 | 3 | 100% |
-| `ICacheInvalidator` Methods | 6 | 6 | 100% |
-| `ICacheSerializer` Methods | 4 | 4 | 100% |
-| Configuration Models | 3 | 3 | 100% |
-| `CacheEntryOptions` Factory Methods | 3 | 3 | 100% |
-| `MemoryCacheOptions` Guards | 4 | 4 | 100% |
-| `CacheDiagnostics` Members | 9 | 9 | 100% |
-| Core DI Extension Methods | 6 | 6 | 100% |
-| Redis DI Extension Methods | 3 | 3 | 100% |
-| Error Codes | 10 | 10 | 100% |
-| **TOTAL** | **71** | **71** | **100%** |
+| Redis Pub/Sub L1 Invalidation Backplane | Intentionally Excluded (`ADR-006`) | Cross-node L1 staleness is bounded deterministically via `HybridCacheEntryOptions.LocalCacheDuration` and `HybridCacheProvider.DefaultLocalPromotionDuration` (30s). |
+| Live Redis Cluster in Offline Showcase (`--all`) | Exercised via `FakeConnectionMultiplexer` + Configuration/Guard Paths | `dotnet run -- --all` must complete locally without external Docker/Redis dependencies. Full Redis integration is verified separately via Testcontainers in CI. |
+| Reflection-free Native AOT Serialization | Opt-In via `JsonSerializerContext` | `SystemTextJsonCacheSerializer.Default` uses `[UnconditionalSuppressMessage]` JIT fallback; Native AOT deployments must supply `JsonSerializerContext` via `SystemTextJsonCacheSerializer(context)`, `RedisCacheOptions.JsonSerializerContext`, or `AddMicrosoftHybridCache(..., jsonSerializerContext: ...)`. |

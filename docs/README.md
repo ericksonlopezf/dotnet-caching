@@ -1,6 +1,6 @@
 # Architecture and Documentation: EricksonLopez.Caching
 
-Welcome to the official architectural documentation for **`EricksonLopez.Caching`**. This document defines the recommended **Sequential Reading Order** to understand the design, strategic motivations, and technical decisions of the library.
+Architectural documentation index for **`EricksonLopez.Caching`**, defining the recommended **Sequential Reading Order** for the design, scope, and technical decisions of the library.
 
 ---
 
@@ -10,9 +10,9 @@ To assimilate the architecture without conceptual gaps, follow this 4-stage sequ
 
 ```mermaid
 flowchart LR
-    E1["1. Justification<br/>(Why it exists)"] --> E2["2. Market Audit<br/>(Competitive analysis)"]
-    E2 --> E3["3. Strategy<br/>(Decisions and Roadmap)"]
-    E3 --> E4["4. Technical Decisions<br/>(ADR-001 to ADR-006)"]
+    E1["1. Justification (Why it exists)"] --> E2["2. Market Audit (Competitive analysis)"]
+    E2 --> E3["3. Strategy (Decisions and Roadmap)"]
+    E3 --> E4["4. Technical Decisions (ADR-001 to ADR-006)"]
 ```
 
 ### Stage 1: Architectural Foundations
@@ -21,17 +21,12 @@ flowchart LR
   * Learn the 5 core invariants and the *"Invariant-First"* philosophy.
 
 ### Stage 2: Competitive Diagnosis
-* 📄 **[Competitive Parity Audit](../competitive-parity-audit.md)**:
+* 📄 **[Competitive Parity & Existence Justification](./adr/adr-002-package-existence-justification.md)**:
   * Comprehensive comparative analysis against `HybridCache` (.NET 9), `FusionCache`, `EasyCaching`, and `IMemoryCache`.
-  * Identification of genuine strengths, false parities, and resolved latent vulnerabilities.
+  * Identification of genuine strengths, false parities, and non-negotiable architectural invariants.
 
-### Stage 3: Product Strategy & Prioritization
-* 📄 **[Product Strategy](../product-strategy.md)**:
-  * Feature prioritization matrix, opportunity map, and evolution roadmap (Phases 0, 1, and 2).
-  * Explicit definition of what should **NOT** be built to maintain a lightweight package.
-
-### Stage 4: Architecture Decision Records (ADRs)
-* 📁 **[Canonical ADR Catalog](./adr/README.md)**:
+### Stage 3: Architecture Decision Records (ADRs)
+* 📁 **[Canonical ADR Catalog](./adr/readme.md)**:
   * **[ADR-001: Core Cache Architecture](./adr/adr-001-cache-architecture.md)** — `ICacheProvider` contract, `Result<T>`, and in-process single-flight.
   * **[ADR-002: Package Existence Justification](./adr/adr-002-package-existence-justification.md)** — Build-vs-buy against `HybridCache` and 7 non-negotiable invariants.
   * **[ADR-003: Distributed Stampede Protection](./adr/adr-003-distributed-stampede-protection.md)** — Stampede protection in Redis with `SETNX` and atomic Lua scripts.

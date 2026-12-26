@@ -10,7 +10,7 @@ namespace EricksonLopez.Caching;
 public class CacheEntryOptions
 {
     /// <summary>
-    /// The maximum allowable duration for any cache expiration option (10 years).
+    /// Defines the maximum allowable duration for any cache expiration option (10 years).
     /// </summary>
     public static readonly TimeSpan MaxAllowedDuration = TimeSpan.FromDays(3650);
 
@@ -20,10 +20,13 @@ public class CacheEntryOptions
 
     /// <summary>
     /// Gets or sets an absolute expiration time relative to now.
-    /// Must be strictly positive and less than or equal to <see cref="MaxAllowedDuration"/>.
     /// </summary>
+    /// <value>
+    /// A positive <see cref="TimeSpan"/> not exceeding <see cref="MaxAllowedDuration"/>, or <see langword="null"/>
+    /// to defer to provider defaults. The default value is <see langword="null"/>.
+    /// </value>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when value is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
+    /// Assigned value is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
     /// </exception>
     public TimeSpan? AbsoluteExpirationRelativeToNow
     {
@@ -39,11 +42,14 @@ public class CacheEntryOptions
     }
 
     /// <summary>
-    /// Gets or sets how long a cache entry can be inactive before it will also be removed.
-    /// Must be strictly positive and less than or equal to <see cref="MaxAllowedDuration"/>.
+    /// Gets or sets how long a cache entry can remain inactive before it expires.
     /// </summary>
+    /// <value>
+    /// A positive <see cref="TimeSpan"/> not exceeding <see cref="MaxAllowedDuration"/>, or <see langword="null"/>
+    /// to disable sliding expiration. The default value is <see langword="null"/>.
+    /// </value>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when value is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
+    /// Assigned value is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
     /// </exception>
     public TimeSpan? SlidingExpiration
     {
@@ -59,12 +65,15 @@ public class CacheEntryOptions
     }
 
     /// <summary>
-    /// Gets or sets an optional maximum duration during which an expired entry can be returned as fallback
-    /// if the background/underlying factory execution fails.
-    /// Must be strictly positive and less than or equal to <see cref="MaxAllowedDuration"/>.
+    /// Gets or sets the maximum duration beyond expiration during which a stale entry may be returned
+    /// as a fallback if the factory delegate fails.
     /// </summary>
+    /// <value>
+    /// A positive <see cref="TimeSpan"/> not exceeding <see cref="MaxAllowedDuration"/>, or <see langword="null"/>
+    /// to disable fail-safe stale fallback. The default value is <see langword="null"/>.
+    /// </value>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when value is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
+    /// Assigned value is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
     /// </exception>
     public TimeSpan? FailSafeMaxStale
     {
@@ -82,6 +91,10 @@ public class CacheEntryOptions
     /// <summary>
     /// Gets or sets optional tags associated with this cache entry for bulk invalidation.
     /// </summary>
+    /// <value>
+    /// A read-only collection of tag names, or <see langword="null"/> when no tags are attached.
+    /// The default value is <see langword="null"/>.
+    /// </value>
     public IReadOnlyCollection<string>? Tags { get; set; }
 
     /// <summary>
@@ -90,7 +103,7 @@ public class CacheEntryOptions
     /// <param name="duration">The time-to-live relative to now after which the cached entry expires.</param>
     /// <returns>A new <see cref="CacheEntryOptions"/> with <see cref="AbsoluteExpirationRelativeToNow"/> set to <paramref name="duration"/>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when <paramref name="duration"/> is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
+    /// <paramref name="duration"/> is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
     /// </exception>
     public static CacheEntryOptions FromAbsolute(TimeSpan duration) =>
         new() { AbsoluteExpirationRelativeToNow = duration };
@@ -101,7 +114,7 @@ public class CacheEntryOptions
     /// <param name="duration">The inactivity window after which the cached entry expires if not accessed.</param>
     /// <returns>A new <see cref="CacheEntryOptions"/> with <see cref="SlidingExpiration"/> set to <paramref name="duration"/>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when <paramref name="duration"/> is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
+    /// <paramref name="duration"/> is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
     /// </exception>
     public static CacheEntryOptions FromSliding(TimeSpan duration) =>
         new() { SlidingExpiration = duration };
@@ -116,7 +129,7 @@ public class CacheEntryOptions
     /// and <see cref="FailSafeMaxStale"/> configured.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when <paramref name="duration"/> or <paramref name="maxStale"/> is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
+    /// <paramref name="duration"/> or <paramref name="maxStale"/> is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
     /// </exception>
     public static CacheEntryOptions FromAbsoluteWithFailSafe(TimeSpan duration, TimeSpan maxStale) =>
         new() { AbsoluteExpirationRelativeToNow = duration, FailSafeMaxStale = maxStale };
@@ -126,7 +139,9 @@ public class CacheEntryOptions
     /// </summary>
     /// <param name="duration">The duration to validate.</param>
     /// <param name="paramName">The name of the parameter or property.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when validation fails.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="duration"/> is less than or equal to <see cref="TimeSpan.Zero"/> or exceeds <see cref="MaxAllowedDuration"/>.
+    /// </exception>
     protected internal static void ValidateDuration(TimeSpan duration, string paramName)
     {
         if (duration <= TimeSpan.Zero)

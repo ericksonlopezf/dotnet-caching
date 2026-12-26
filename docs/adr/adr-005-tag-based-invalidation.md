@@ -67,4 +67,4 @@ Using `UNLINK` instead of `DEL` ensures that memory reclamation happens asynchro
 - Tag indices require small auxiliary memory storage (a Redis set per active tag). Tag sets are set to expire at `entry TTL + 1 hour` when a cache entry has a TTL. **Important**: if an entry is stored without an absolute or sliding TTL (and `RedisCacheOptions.DefaultAbsoluteExpiration` is zero or not configured), the tag set in Redis will not receive an expiry and will persist indefinitely. In standard configurations, `DefaultAbsoluteExpiration` defaults to 5 minutes, so tag sets always expire automatically.
 
 ---
-*Navigation: ← [ADR-004: L1/L2 TTL Separation & Graceful Degradation](./adr-004-l1-l2-ttl-separation.md) | [ADR Index](./README.md) | Next: [ADR-006: Exclusion of Redis Pub/Sub Backplane from Core](./adr-006-backplane-excluded-from-core.md) →*
+*Navigation: ← [ADR-004: L1/L2 TTL Separation & Graceful Degradation](./adr-004-l1-l2-ttl-separation.md) | [ADR Index](./readme.md) | Next: [ADR-006: Exclusion of Redis Pub/Sub Backplane from Core](./adr-006-backplane-excluded-from-core.md) →*

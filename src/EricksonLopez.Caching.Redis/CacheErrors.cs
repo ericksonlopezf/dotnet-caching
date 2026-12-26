@@ -15,7 +15,7 @@ internal static class CacheErrors
         Error.Failure("Cache.Redis.ConnectionFailed", $"Redis operation failed: {detail}");
 
     /// <summary>
-    /// The cache factory delegate threw an exception during GetOrCreate.
+    /// Creates an error indicating that the cache factory delegate threw an exception during GetOrCreate.
     /// </summary>
     internal static Error FactoryFailed(string key, string detail) =>
         Error.Failure("Cache.Redis.FactoryFailed", $"Factory for cache key '{key}' failed: {detail}");

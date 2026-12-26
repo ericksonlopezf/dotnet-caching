@@ -9,10 +9,14 @@ using EricksonLopez.Result;
 namespace EricksonLopez.Caching;
 
 /// <summary>
-/// Partitioned cache provider decorator that enforces tenant isolation by automatically prefixing
-/// all cache keys, tags, and bulk operations with the current tenant identifier.
-/// Prevents cross-tenant data crossover and cache poisoning.
+/// Decorates an <see cref="ICacheProvider"/> to enforce fail-closed tenant isolation by prefixing
+/// all cache keys, tags, and bulk operations with the URI-escaped current tenant identifier.
 /// </summary>
+/// <remarks>
+/// Prevents cross-tenant data crossover and cache poisoning using keys formatted as
+/// <c>tenant:{escapedTenantId}:{key}</c>. Operations throw <see cref="InvalidOperationException"/>
+/// if the configured tenant resolver returns <see langword="null"/>, empty, or whitespace.
+/// </remarks>
 public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
 {
     private readonly ICacheProvider _innerProvider;
@@ -23,6 +27,9 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
     /// </summary>
     /// <param name="innerProvider">The underlying cache provider. Cannot be <see langword="null"/>.</param>
     /// <param name="tenantIdResolver">Delegate resolving the current tenant identifier. Cannot be <see langword="null"/>.</param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="innerProvider"/> or <paramref name="tenantIdResolver"/> is <see langword="null"/>.
+    /// </exception>
     public TenantPartitionedCacheProvider(ICacheProvider innerProvider, Func<string?> tenantIdResolver)
     {
         _innerProvider = innerProvider ?? throw new ArgumentNullException(nameof(innerProvider));
@@ -33,9 +40,8 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
     public Task<Result<T?>> GetAsync<T>(string key, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(key);
-        // Resolve tenant ID once per operation (FIND-HIGH-003 fix)
-        var tenantId = _tenantIdResolver();
-        return _innerProvider.GetAsync<T>(BuildPartitionedKey(tenantId, key), cancellationToken);
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        return _innerProvider.GetAsync<T>(FormatKey(escapedTenantId, key), cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -48,10 +54,9 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(factory);
 
-        // Resolve tenant ID once per operation (FIND-HIGH-003 fix)
-        var tenantId = _tenantIdResolver();
-        var partitionedOptions = PartitionOptionsWithTenant(tenantId, options);
-        return _innerProvider.GetOrCreateAsync(BuildPartitionedKey(tenantId, key), factory, partitionedOptions, cancellationToken);
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        var partitionedOptions = PartitionOptionsWithTenant(escapedTenantId, options);
+        return _innerProvider.GetOrCreateAsync(FormatKey(escapedTenantId, key), factory, partitionedOptions, cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -63,10 +68,9 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        // Resolve tenant ID once per operation (FIND-HIGH-003 fix)
-        var tenantId = _tenantIdResolver();
-        var partitionedOptions = PartitionOptionsWithTenant(tenantId, options);
-        return _innerProvider.SetAsync(BuildPartitionedKey(tenantId, key), value, partitionedOptions, cancellationToken);
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        var partitionedOptions = PartitionOptionsWithTenant(escapedTenantId, options);
+        return _innerProvider.SetAsync(FormatKey(escapedTenantId, key), value, partitionedOptions, cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -80,11 +84,15 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(tags);
 
-        // Resolve tenant ID once per operation (FIND-HIGH-003 fix)
-        var tenantId = _tenantIdResolver();
-        var partitionedKey = BuildPartitionedKey(tenantId, key);
-        var partitionedTags = tags.Select(t => BuildPartitionedTag(tenantId, t));
-        var partitionedOptions = PartitionOptionsWithTenant(tenantId, options);
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        var partitionedKey = FormatKey(escapedTenantId, key);
+        var partitionedTags = (options?.Tags ?? [])
+            .Concat(tags)
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.Ordinal)
+            .Select(t => FormatTag(escapedTenantId, t))
+            .ToList();
+        var partitionedOptions = PartitionOptionsWithTenant(escapedTenantId, options, partitionedTags);
 
         if (_innerProvider is ITaggedCacheProvider tagged)
         {
@@ -98,24 +106,43 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
     public Task<Result<bool>> RemoveAsync(string key, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var tenantId = _tenantIdResolver();
-        return _innerProvider.RemoveAsync(BuildPartitionedKey(tenantId, key), cancellationToken);
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        return _innerProvider.RemoveAsync(FormatKey(escapedTenantId, key), cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Result<bool>> RemoveByPrefixAsync(string prefix, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prefix);
-        var tenantId = _tenantIdResolver();
-        return _innerProvider.RemoveByPrefixAsync(BuildPartitionedKey(tenantId, prefix), cancellationToken);
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        return _innerProvider.RemoveByPrefixAsync(FormatKey(escapedTenantId, prefix), cancellationToken);
+    }
+
+    /// <summary>
+    /// Evicts all cache entries belonging exclusively to the current resolved tenant namespace.
+    /// </summary>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>
+    /// A <see cref="Task{TResult}"/> representing the asynchronous operation. The result contains a
+    /// <see cref="Result{TValue}"/> indicating whether tenant namespace eviction completed.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The tenant identifier resolver returned <see langword="null"/>, empty, or whitespace.
+    /// </exception>
+    public Task<Result<bool>> ClearCurrentTenantAsync(CancellationToken cancellationToken = default)
+    {
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        return _innerProvider.RemoveByPrefixAsync($"tenant:{escapedTenantId}:", cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Result<long>> RemoveManyAsync(IEnumerable<string> keys, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(keys);
-        var tenantId = _tenantIdResolver();
-        var partitionedKeys = keys.Select(k => BuildPartitionedKey(tenantId, k));
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        var partitionedKeys = keys
+            .Where(k => !string.IsNullOrEmpty(k))
+            .Select(k => FormatKey(escapedTenantId, k));
         return _innerProvider.RemoveManyAsync(partitionedKeys, cancellationToken);
     }
 
@@ -125,15 +152,13 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
         ArgumentNullException.ThrowIfNull(keys);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Resolve tenant ID once for all keys in this operation (FIND-HIGH-003 fix)
-        var tenantId = _tenantIdResolver();
-        var keyList = keys.ToList();
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
         var keyMap = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var key in keyList)
+        foreach (var key in keys)
         {
             if (!string.IsNullOrEmpty(key))
             {
-                keyMap[BuildPartitionedKey(tenantId, key)] = key;
+                keyMap[FormatKey(escapedTenantId, key)] = key;
             }
         }
 
@@ -162,9 +187,15 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(items);
-        var tenantId = _tenantIdResolver();
-        var partitionedOptions = PartitionOptionsWithTenant(tenantId, options);
-        var partitionedItems = items.Select(kvp => new KeyValuePair<string, T>(BuildPartitionedKey(tenantId, kvp.Key), kvp.Value));
+        var itemList = items.ToList();
+        foreach (var kvp in itemList)
+        {
+            ArgumentNullException.ThrowIfNull(kvp.Key);
+        }
+
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        var partitionedOptions = PartitionOptionsWithTenant(escapedTenantId, options);
+        var partitionedItems = itemList.Select(kvp => new KeyValuePair<string, T>(FormatKey(escapedTenantId, kvp.Key), kvp.Value));
         return _innerProvider.SetManyAsync(partitionedItems, partitionedOptions, cancellationToken);
     }
 
@@ -172,24 +203,24 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
     public Task<Result<bool>> ExpireAsync(string key, TimeSpan timeToLive, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var tenantId = _tenantIdResolver();
-        return _innerProvider.ExpireAsync(BuildPartitionedKey(tenantId, key), timeToLive, cancellationToken);
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        return _innerProvider.ExpireAsync(FormatKey(escapedTenantId, key), timeToLive, cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Result<bool>> RefreshAsync(string key, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var tenantId = _tenantIdResolver();
-        return _innerProvider.RefreshAsync(BuildPartitionedKey(tenantId, key), cancellationToken);
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        return _innerProvider.RefreshAsync(FormatKey(escapedTenantId, key), cancellationToken);
     }
 
     /// <inheritdoc/>
     public Task<Result<bool>> ExistsAsync(string key, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(key);
-        var tenantId = _tenantIdResolver();
-        return _innerProvider.ExistsAsync(BuildPartitionedKey(tenantId, key), cancellationToken);
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        return _innerProvider.ExistsAsync(FormatKey(escapedTenantId, key), cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -197,10 +228,10 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
 
-        var tenantId = _tenantIdResolver();
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
         if (_innerProvider is ITaggedCacheProvider tagged)
         {
-            return tagged.RemoveByTagAsync(BuildPartitionedTag(tenantId, tag), cancellationToken);
+            return tagged.RemoveByTagAsync(FormatTag(escapedTenantId, tag), cancellationToken);
         }
 
         return Task.FromResult(Result<bool>.Failure(new Error(
@@ -213,8 +244,11 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
     {
         ArgumentNullException.ThrowIfNull(tags);
 
-        var tenantId = _tenantIdResolver();
-        var partitionedTags = tags.Select(t => BuildPartitionedTag(tenantId, t));
+        var escapedTenantId = ResolveRequiredEscapedTenantId();
+        var partitionedTags = tags
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => FormatTag(escapedTenantId, t))
+            .ToList();
         if (_innerProvider is ITaggedCacheProvider tagged)
         {
             return tagged.RemoveByTagsAsync(partitionedTags, cancellationToken);
@@ -225,37 +259,32 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
             $"The inner cache provider '{_innerProvider.GetType().Name}' does not implement ITaggedCacheProvider.")));
     }
 
-    private string PartitionKey(string key)
+    private string ResolveRequiredEscapedTenantId()
     {
         var tenantId = _tenantIdResolver();
-        return BuildPartitionedKey(tenantId, key);
+        if (string.IsNullOrWhiteSpace(tenantId))
+        {
+            throw new InvalidOperationException(
+                "Current tenant context is null, empty, or whitespace. TenantPartitionedCacheProvider fails closed and refuses fallback to a shared default namespace.");
+        }
+
+        return Uri.EscapeDataString(tenantId);
     }
 
-    private string PartitionTag(string tag)
+    private static CacheEntryOptions? PartitionOptionsWithTenant(
+        string escapedTenantId,
+        CacheEntryOptions? options,
+        IReadOnlyList<string>? overridePartitionedTags = null)
     {
-        var tenantId = _tenantIdResolver();
-        return BuildPartitionedTag(tenantId, tag);
-    }
-
-    private CacheEntryOptions? PartitionOptions(CacheEntryOptions? options)
-    {
-        if (options?.Tags is null)
+        if (overridePartitionedTags is null && options?.Tags is null)
         {
             return options;
         }
 
-        var tenantId = _tenantIdResolver();
-        return PartitionOptionsWithTenant(tenantId, options);
-    }
-
-    private static CacheEntryOptions? PartitionOptionsWithTenant(string? tenantId, CacheEntryOptions? options)
-    {
-        if (options?.Tags is null)
-        {
-            return options;
-        }
-
-        var partitionedTags = options.Tags.Select(t => BuildPartitionedTag(tenantId, t)).ToList();
+        var partitionedTags = overridePartitionedTags ?? options!.Tags!
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => FormatTag(escapedTenantId, t))
+            .ToList();
 
         if (options is HybridCacheEntryOptions hybrid)
         {
@@ -272,32 +301,16 @@ public sealed class TenantPartitionedCacheProvider : ITaggedCacheProvider
 
         return new CacheEntryOptions
         {
-            AbsoluteExpirationRelativeToNow = options.AbsoluteExpirationRelativeToNow,
-            SlidingExpiration = options.SlidingExpiration,
-            FailSafeMaxStale = options.FailSafeMaxStale,
+            AbsoluteExpirationRelativeToNow = options?.AbsoluteExpirationRelativeToNow,
+            SlidingExpiration = options?.SlidingExpiration,
+            FailSafeMaxStale = options?.FailSafeMaxStale,
             Tags = partitionedTags
         };
     }
 
-    private static string BuildPartitionedKey(string? tenantId, string key)
-    {
-        if (string.IsNullOrWhiteSpace(tenantId))
-        {
-            return $"default:{key}";
-        }
+    private static string FormatKey(string escapedTenantId, string key) =>
+        $"tenant:{escapedTenantId}:{key}";
 
-        var sanitizedTenantId = tenantId.Replace(":", "%3A");
-        return $"tenant:{sanitizedTenantId}:{key}";
-    }
-
-    private static string BuildPartitionedTag(string? tenantId, string tag)
-    {
-        if (string.IsNullOrWhiteSpace(tenantId))
-        {
-            return $"default:tag:{tag}";
-        }
-
-        var sanitizedTenantId = tenantId.Replace(":", "%3A");
-        return $"tenant:{sanitizedTenantId}:tag:{tag}";
-    }
+    private static string FormatTag(string escapedTenantId, string tag) =>
+        $"tenant:{escapedTenantId}:tag:{tag}";
 }

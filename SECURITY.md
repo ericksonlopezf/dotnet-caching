@@ -4,10 +4,23 @@
 
 The following table outlines the lifecycle and security update policy for `EricksonLopez.Caching`:
 
-| Version | Target Frameworks | Supported | Security Maintenance Level |
+| Version | Target Frameworks | Status | Security Maintenance Level |
 | :--- | :--- | :---: | :--- |
-| **1.0.x** | `.net8.0`, `.net9.0`, `.net10.0` | :white_check_mark: | Full Active & Security Support |
+| **2.0.x** *(Candidate on `main`)* | `net10.0` (Modern LTS) | :white_check_mark: | Active Development & Security Hardening |
+| **1.0.x** *(NuGet Baseline)* | Legacy v1 Baseline | :warning: | Published NuGet Baseline (superseded by `2.0.x` on `main`) |
 | < 1.0.0 | Pre-release | :x: | Unsupported |
+
+---
+
+## Supply Chain Security
+
+- **Dual Strong-Name Signing**: Local and PR builds compile with `<PublicSign>true</PublicSign>` using the public key blob in `EricksonLopez.snk`. Release builds in `.github/workflows/publish.yml` decode the private key from `${{ secrets.SNK_KEY }}` (`PublicSign=false`) and shred the temporary key file immediately afterward.
+- **NuGet Trusted Publishing (OIDC)**: Packages are pushed via `NuGet/login` using short-lived GitHub Actions OIDC tokens (`id-token: write`) with zero long-lived NuGet API keys stored in secrets.
+- **Sigstore Build Provenance**: `.github/workflows/publish.yml` generates SLSA provenance attestations using `actions/attest-build-provenance`. Verify downloaded packages via:
+  ```bash
+  gh attestation verify EricksonLopez.Caching.<version>.nupkg --owner ericksonlopezf
+  ```
+- **MSBuild Vulnerability Auditing**: `Directory.Build.props` enforces `<NuGetAudit>true</NuGetAudit>`, `<NuGetAuditMode>all</NuGetAuditMode>`, and `<NuGetAuditLevel>low</NuGetAuditLevel>`.
 
 ---
 
@@ -39,6 +52,6 @@ We treat the security of our libraries with the highest priority. If you identif
 
 `EricksonLopez.Caching` enforces several security guarantees by design:
 1. **Empty Prefix Protection**: Eviction by prefix (`RemoveByPrefixAsync`, `InvalidateByPrefixAsync`) strictly validates against `null`, empty, or whitespace-only inputs (`ArgumentException.ThrowIfNullOrWhiteSpace`), preventing unintended wildcard purges across multi-tenant keyspaces.
-2. **Deterministic Keyspace Scoping**: Designed for multitenant architectures, ensuring tenant boundaries cannot collide or leak across tenant partitions.
-3. **Atomic Cryptographic Locking**: Distributed stampede locks in Redis utilize high-entropy cryptographic lease tokens and atomic Lua script releases, preventing unauthorized or out-of-order lock releases across distributed nodes.
-4. **Native AOT & Memory Safety**: Zero reflection or dynamic code generation in the core library, ensuring strict compile-time verification and trimming safety.
+2. **Fail-Closed Keyspace Scoping (`TenantPartitionedCacheProvider`)**: URL-encodes tenant IDs and tags via `Uri.EscapeDataString` and fails closed with `InvalidOperationException` when the tenant resolver returns `null`, empty, or whitespace.
+3. **Distributed Single-Flight Lease Safety**: Distributed stampede locks in Redis utilize `Guid.CreateVersion7()` ownership tokens and atomic Lua script releases (`UnlockLuaScript`), scoped strictly to best-effort cache-aside computation (not transactional mutual exclusion).
+4. **Native AOT & PII Telemetry Redaction**: Core providers are trim-compatible when configured with a source-generated `JsonSerializerContext` (`EX-AOT-PARTIAL` applies to `AddMicrosoftHybridCache()` fallback and `SystemTextJsonCacheSerializer.Default`). `CacheDiagnostics.IncludeSensitiveKeyTags` defaults to `false`, redacting `cache.key` span tags to `"[redacted]"`.

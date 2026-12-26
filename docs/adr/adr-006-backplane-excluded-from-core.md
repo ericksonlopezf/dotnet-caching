@@ -40,4 +40,4 @@ This decision is governed by the following architectural principles:
 - Application nodes experience bounded drift for the duration of the L1 local TTL when another node updates data. Consumers needing immediate invalidation must either rely on direct L2 reads or set small `LocalCacheDuration` values.
 
 ---
-*Navigation: ← [ADR-005: Tag-Based Invalidation Strategy](./adr-005-tag-based-invalidation.md) | [ADR Index](./README.md)*
+*Navigation: ← [ADR-005: Tag-Based Invalidation Strategy](./adr-005-tag-based-invalidation.md) | [ADR Index](./readme.md)*

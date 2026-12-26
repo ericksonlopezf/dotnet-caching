@@ -9,6 +9,9 @@
     <Project Path="tests/EricksonLopez.Caching.AotSmokeTest/EricksonLopez.Caching.AotSmokeTest.csproj" />
   </Folder>
   <Folder Name="/samples/">
-    <Project Path="samples/EricksonLopez.Caching.Sample/EricksonLopez.Caching.Sample.csproj" />
+    <Project Path="samples/EricksonLopez.Caching.Showcase/EricksonLopez.Caching.Showcase.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/EricksonLopez.Caching.Benchmarks/EricksonLopez.Caching.Benchmarks.csproj" />
   </Folder>
 </Solution>

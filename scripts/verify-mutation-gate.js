@@ -38,6 +38,16 @@ function parseScoreFromDescription(description) {
   return match ? Number.parseFloat(match[1]) : null;
 }
 
+function isVersionPrefixOnlyPropsDiff(patch) {
+  if (!patch || typeof patch !== 'string') return false;
+  const changedLines = patch
+    .split(/\r?\n/)
+    .filter(line => (line.startsWith('+') || line.startsWith('-')) && !line.startsWith('+++') && !line.startsWith('---'))
+    .map(line => line.slice(1).trim())
+    .filter(line => line.length > 0);
+  return changedLines.length > 0 && changedLines.every(line => /^<VersionPrefix>[^<]*<\/VersionPrefix>$/.test(line));
+}
+
 /**
  * Evaluates a mutation score against thresholds.
  * @param {number} score 
@@ -83,23 +93,6 @@ async function verifyMutationGate({ github, context, core }) {
   console.log(`Max Report Age  : ${MAX_REPORT_AGE_DAYS} days`);
   console.log(`Thresholds      : High: ≥${thresholds.high}%, Low: ≥${thresholds.low}%, Break: ≥${thresholds.break}%`);
   console.log(`============================================================\n`);
-
-  const skipGate = process.env.SKIP_MUTATION_GATE === 'true' ||
-                   context.payload?.inputs?.skip_mutation_gate === true ||
-                   context.payload?.inputs?.skip_mutation_gate === 'true';
-
-  if (skipGate) {
-    console.log(`⚠️ STRYKER GATE BYPASS: skip_mutation_gate parameter is enabled. Quality gate bypassed.`);
-    if (core && typeof core.setOutput === 'function') {
-      core.setOutput('needs_stryker', 'false');
-      core.setOutput('can_proceed', 'true');
-      core.setOutput('bypassed', 'true');
-    }
-    if (core && core.summary) {
-      await core.summary.addRaw(`\n> [!WARNING]\n> Stryker Mutation Quality Gate bypassed via \`skip_mutation_gate\` parameter.\n`).write();
-    }
-    return { passed: true, bypassed: true, needsStryker: false, canProceed: true };
-  }
 
   let evaluatedCommit = null;
   let executionDate = null;
@@ -220,15 +213,21 @@ async function verifyMutationGate({ github, context, core }) {
 
       const files = compareResp.data.files || [];
       changedSrcFiles = files
-        .map(f => f.filename)
-        .filter(name => 
-          name.startsWith('src/') || 
-          name.startsWith('tests/') || 
-          name.startsWith('Directory.') || 
-          name.endsWith('.slnx') || 
-          name.endsWith('.sln') || 
-          name.startsWith('stryker')
-        );
+        .filter(f => {
+          const name = f.filename;
+          if (name === 'Directory.Build.props' && isVersionPrefixOnlyPropsDiff(f.patch)) {
+            return false;
+          }
+          return (
+            name.startsWith('src/') ||
+            name.startsWith('tests/') ||
+            name.startsWith('Directory.') ||
+            name.endsWith('.slnx') ||
+            name.endsWith('.sln') ||
+            name.startsWith('stryker')
+          );
+        })
+        .map(f => f.filename);
 
       if (changedSrcFiles.length > 0) {
         needsStryker = true;

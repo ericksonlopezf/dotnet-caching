@@ -89,8 +89,29 @@ dotnet_diagnostic.CS1591.severity = warning
 dotnet_diagnostic.CS1590.severity = warning
 dotnet_diagnostic.CS1592.severity = warning
 
-# Test Projects Harmonization (Method_Scenario_ExpectedResult Pattern)
+# [src/**.cs] section: Strict XML documentation and public API naming
+[src/**.cs]
+dotnet_diagnostic.CS1591.severity = warning
+dotnet_diagnostic.IDE1006.severity = warning
+dotnet_diagnostic.CA1707.severity = warning
+dotnet_diagnostic.CA1852.severity = warning
+dotnet_diagnostic.CA1305.severity = warning
+
+# Test Projects Harmonization (Method_Scenario_ExpectedResult Pattern, ADR-038)
 [tests/**.cs]
+dotnet_diagnostic.IDE1006.severity = none
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1305.severity = none
+
+[benchmarks/**.cs]
+dotnet_diagnostic.IDE1006.severity = none
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1305.severity = none
+
+[samples/**.cs]
+dotnet_diagnostic.IDE1006.severity = none
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1852.severity = none
 dotnet_diagnostic.CA1305.severity = none

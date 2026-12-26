@@ -64,4 +64,4 @@ If the lock is held by another instance:
 - In worst-case lock contention where the lock holder takes several seconds, competing requests experience increased latency while spin-waiting.
 
 ---
-*Navigation: ← [ADR-002: Package Existence Justification](./adr-002-package-existence-justification.md) | [ADR Index](./README.md) | Next: [ADR-004: L1/L2 TTL Separation & Graceful Degradation](./adr-004-l1-l2-ttl-separation.md) →*
+*Navigation: ← [ADR-002: Package Existence Justification](./adr-002-package-existence-justification.md) | [ADR Index](./readme.md) | Next: [ADR-004: L1/L2 TTL Separation & Graceful Degradation](./adr-004-l1-l2-ttl-separation.md) →*

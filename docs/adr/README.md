@@ -10,24 +10,19 @@ The ADRs in this repository form a continuous causal progression:
 
 ```mermaid
 flowchart TD
-    ADR001["adr-001: Core Cache Architecture<br/>• ICacheProvider abstraction<br/>• Result pattern (no exceptions)<br/>• In-process single-flight"]
-    
-    ADR002["adr-002: Package Justification<br/>• Non-negotiable invariants<br/>• Why not BCL HybridCache?<br/>• Native AOT rules"]
-    
-    ADR003["adr-003: Distributed Stampede<br/>• Resolves stampede in Redis<br/>• SETNX + atomic Lua unlock<br/>• Polling with re-check"]
-    
-    ADR004["adr-004: L1/L2 TTL Separation<br/>• HybridCacheEntryOptions<br/>• Independent durations<br/>• Graceful degradation on L2 drop"]
-    
-    ADR005["adr-005: Tag Invalidation<br/>• ITaggedCacheProvider<br/>• Multi-projection in DDD/CQRS<br/>• Non-blocking Redis UNLINK"]
-    
-    ADR006["adr-006: Backplane Exclusion<br/>• Responsibility boundary (SRP)<br/>• Why Pub/Sub is excluded<br/>• Native AOT preservation"]
+    ADR001["adr-001: Core Cache Architecture (ICacheProvider, Result&lt;T&gt;, Single-Flight)"]
+    ADR002["adr-002: Package Justification (Invariants, vs HybridCache, Native AOT)"]
+    ADR003["adr-003: Distributed Stampede (Redis SETNX, Atomic Lua Unlock, Polling)"]
+    ADR004["adr-004: L1/L2 TTL Separation (HybridCacheEntryOptions, Graceful Degradation)"]
+    ADR005["adr-005: Tag Invalidation (ITaggedCacheProvider, Redis UNLINK)"]
+    ADR006["adr-006: Backplane Exclusion (SRP Boundary, Bounded Local TTL)"]
 
     ADR001 --> ADR002
-    ADR001 -.->|Evolves to distributed| ADR003
+    ADR001 -.->|"Evolves to distributed"| ADR003
     ADR002 --> ADR003
     ADR002 --> ADR004
     ADR002 --> ADR005
-    ADR004 -.->|Delimits scope| ADR006
+    ADR004 -.->|"Delimits scope"| ADR006
 ```
 
 ---
