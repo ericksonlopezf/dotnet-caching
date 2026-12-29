@@ -2142,7 +2142,7 @@ public static class Example
 ```
 
 ### 8. Best Practices
-- Pair `AddRedisDistributedCache` with `AddMicrosoftHybridCache` when adopting `Microsoft.Extensions.Caching.Hybrid` (`ADR-050`).
+- Pair `AddRedisDistributedCache` with `AddMicrosoftHybridCache` when adopting `Microsoft.Extensions.Caching.Hybrid`.
 
 ### 9. Performance Profile
 - `TryGetAsync` / `SetAsync(ReadOnlySequence<byte>)` integrate with pooled buffers in `HybridCache` to minimize LOH allocations.

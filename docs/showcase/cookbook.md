@@ -184,7 +184,7 @@ public static class HybridCompositionExample
 
 ---
 
-## Recipe 4: Microsoft `HybridCache` with Native AOT and Redis L2 (`ADR-050`)
+## Recipe 4: Microsoft `HybridCache` with Native AOT and Redis L2
 
 ### Problem
 Adopt .NET 10 `Microsoft.Extensions.Caching.Hybrid.HybridCache` backed by Redis L2 while preserving `Result<T>` error contracts, tag invalidation, and zero-reflection Native AOT serialization.

@@ -18,7 +18,7 @@ Per [ADR-006](./adr/adr-006-backplane-excluded-from-core.md), Redis Pub/Sub L1 b
 
 - **Core Contracts (`EricksonLopez.Caching`)**: `ICacheProvider`, `ITaggedCacheProvider`, `ICacheInvalidator`, `ICacheSerializer`.
 - **L1 In-Memory Engine (`MemoryCacheProvider`)**: Thread-safe concurrent storage with striped per-key tag synchronization, single-flight `SemaphoreSlim` stampede locks with leader cancellation decoupling, `FailSafeMaxStale` resilience, and bounded `MaxCapacity` compaction.
-- **Multi-Tier Coordinators (`HybridCacheProvider`, `MicrosoftHybridCacheProvider`)**: Coordinate L1 and L2 with independent TTLs (`HybridCacheEntryOptions`), bounded L2-to-L1 promotion, fail-closed distributed removal by default (`failOpenOnRemoval: false`), single-probe L2 outage short-circuiting, and .NET 10 `Microsoft.Extensions.Caching.Hybrid.HybridCache` adaptation (`ADR-050`) with Native AOT `JsonTypeInfoHybridCacheSerializer<T>`.
+- **Multi-Tier Coordinators (`HybridCacheProvider`, `MicrosoftHybridCacheProvider`)**: Coordinate L1 and L2 with independent TTLs (`HybridCacheEntryOptions`), bounded L2-to-L1 promotion, fail-closed distributed removal by default (`failOpenOnRemoval: false`), single-probe L2 outage short-circuiting, and .NET 10 `Microsoft.Extensions.Caching.Hybrid.HybridCache` adaptation with Native AOT `JsonTypeInfoHybridCacheSerializer<T>`.
 - **Multi-Tenant Decorator (`TenantPartitionedCacheProvider`)**: Prefixes all keys (`tenant:{escapedTenantId}:{key}`) and tags (`tenant:{escapedTenantId}:tag:{tag}`), failing closed (`InvalidOperationException`) whenever the resolved tenant identifier is `null`, empty, or whitespace, and exposing `ClearCurrentTenantAsync`.
 - **L2 Distributed Adapters (`EricksonLopez.Caching.Redis`)**: `RedisCacheProvider` implementing distributed `SETNX` single-flight leases with Lua token verification, monotonic tag-set TTL renewal on sliding entries, UTF-8 byte serialization, and Cluster-safe multi-endpoint prefix/tag eviction; plus `RedisDistributedCache` implementing `IBufferDistributedCache` / `IDistributedCache` for `MicrosoftHybridCacheProvider`.
 - **Result Pattern Invariants**: Cache operations return `Result<T?>`, `Result<T>`, `Result<bool>`, or `Result<long>` via `EricksonLopez.Result`.
@@ -87,7 +87,7 @@ graph TD
         TenantDec["TenantPartitionedCacheProvider"]
         Invalidator["CacheInvalidator (ICacheInvalidator)"]
         Hybrid["HybridCacheProvider (L1 + L2)"]
-        MsHybrid["MicrosoftHybridCacheProvider (ADR-050)"]
+        MsHybrid["MicrosoftHybridCacheProvider"]
         L1Mem["MemoryCacheProvider (L1)"]
         Diag["CacheDiagnostics (Meter + ActivitySource v2.0.0)"]
     end

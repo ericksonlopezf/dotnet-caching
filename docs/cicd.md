@@ -39,7 +39,7 @@ All third-party GitHub Actions are pinned to immutable 40-character commit SHAs,
 
 1. **Repository Compliance (`scripts/verify-compliance.ps1`)**: 11 automated checks covering `kebab-case.md` docs, MIT headers, ASCII `Erickson Lopez`, `Count == 1` top-level type per `.cs` file in `src/`, zero `[Obsolete]`, `<ImplicitUsings>disable</ImplicitUsings>`, `<NoWarn>` governance, `PackageProjectUrl` (`https://ericksonlopez.dev/caching`), `ericksonlopezf@gmail.com`, zero Spanish text in code/normative docs, case-sensitive Markdown links, Stryker thresholds, and workflow SHA pinning.
 2. **Code Coverage**: `ci.yml` parses `coverage.cobertura.xml` and fails if either `EricksonLopez.Caching` or `EricksonLopez.Caching.Redis` drops below **95% line coverage** or **90% branch coverage**.
-3. **Mutation Testing (`Stryker.NET` — `ADR-064`)**:
+3. **Mutation Testing (`Stryker.NET`)**:
    - `stryker-config.json` (`EricksonLopez.Caching.csproj`) and `stryker-redis-config.json` (`EricksonLopez.Caching.Redis.csproj`) both enforce `high: 100`, `low: 98`, `break: 95`, `concurrency: 2`, `mutation-level: Standard`.
    - Deferred off PRs onto weekly Monday `04:00 UTC` schedules and pre-publish validation via `scripts/verify-mutation-gate.js` + `mutation-testing.yml`.
 4. **Native AOT & Trim Guard**: `aot-smoke-test.yml` and `ci.yml` execute `dotnet publish -p:PublishAot=true -p:TrimmerSingleWarn=false -p:TreatWarningsAsErrors=true` against `EricksonLopez.Caching.AotSmokeTest`.
@@ -50,9 +50,9 @@ All third-party GitHub Actions are pinned to immutable 40-character commit SHAs,
 
 - **Branch Strategy**: Single protected trunk (`main`) verified across all CI triggers.
 - **Release Strategy**: SemVer 2.0.0 governed by `release-please.yml` (Conventional Commits) with manually curated `CHANGELOG.md` (`skip-changelog: true`) and pre-release detection (`contains(steps.version.outputs.VERSION, '-')`).
-- **Dual Strong-Name Signing**:
-  - Local / PR builds use `<PublicSign>true</PublicSign>` against the public key blob in `EricksonLopez.snk` (automatically disabled when `STRYKER_MUTATION_RUN=true`).
-  - `publish.yml` and `mutation-testing.yml` decode the private key from `${{ secrets.SNK_KEY }}` (`SNK_FULL_SIGN=true`, `PublicSign=false`) and shred the temporary key file in an `always()` cleanup step.
+- **Standard 2A Strong-Name Signing**:
+  - `Directory.Build.props` enables full assembly signing (`<SignAssembly>true</SignAssembly>`, `<PublicSign>false</PublicSign>`) using the committed 596-byte RSA `PRIVATEKEYBLOB` keypair `EricksonLopez.snk` (`PublicKeyToken=f3a287785b2818a1`; signing is disabled only when `STRYKER_MUTATION_RUN=true`).
+  - `publish.yml` verifies that `EricksonLopez.snk` is a valid full `PRIVATEKEYBLOB` (`Length >= 596`, header `0x07 0x02`) prior to packing and publishing.
 - **NuGet Trusted Publishing (OIDC)**: `publish.yml` authenticates via `NuGet/login` (`id-token: write`, `user: ericksonlopezf`) with zero long-lived NuGet API keys.
 - **Sigstore Build Provenance**: `actions/attest-build-provenance` attests all `./nupkgs/*.nupkg` artifacts. Consumers can verify provenance locally:
   ```bash

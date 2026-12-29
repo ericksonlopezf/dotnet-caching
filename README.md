@@ -166,7 +166,7 @@ dotnet run --project samples/EricksonLopez.Caching.Showcase/EricksonLopez.Cachin
   - [ADR-004: L1/L2 TTL Separation and Graceful Degradation](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/adr-004-l1-l2-ttl-separation.md)
   - [ADR-005: Tag-Based Invalidation Strategy](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/adr-005-tag-based-invalidation.md)
   - [ADR-006: Exclusion of Redis Pub/Sub Backplane from Core](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/adr/adr-006-backplane-excluded-from-core.md)
-- [**v2.0.0 Migration Guide (`ADR-050` & Breaking Changes)**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/migration-v2.md) — Upgrade steps from `v1.0.0` to `v2.0.0`, including `MicrosoftHybridCacheProvider` and `RedisDistributedCache`.
+- [**v2.0.0 Migration Guide (`MicrosoftHybridCacheProvider` & Breaking Changes)**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/migration-v2.md) — Upgrade steps from `v1.0.0` to `v2.0.0`, including `MicrosoftHybridCacheProvider` and `RedisDistributedCache`.
 - [**Quality & Verification Report**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/showcase/validation-report.md) — Empirical validation checklist, 100% Showcase AST coverage, and compliance gates.
 - [**CI/CD & Quality Gates**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/docs/cicd.md) — GitHub Actions workflows, Stryker.NET (`≥ 95%`), Sigstore provenance, and NuGet OIDC publishing.
 - [**Release Changelog**](https://github.com/ericksonlopezf/dotnet-caching/blob/main/CHANGELOG.md) — Full semver release history and migration guides.
@@ -505,7 +505,7 @@ services.AddHybridCache(
     localCacheFactory: sp => sp.GetRequiredService<MemoryCacheProvider>(),
     distributedCacheFactory: sp => sp.GetRequiredService<RedisCacheProvider>());
 
-// 3b. Or adopt Microsoft.Extensions.Caching.Hybrid (ADR-050, v2.0.0)
+// 3b. Or adopt Microsoft.Extensions.Caching.Hybrid (v2.0.0)
 // services.AddRedisDistributedCache(options => { options.Configuration = "redis.internal:6379"; options.InstanceName = "ecommerce"; });
 // services.AddMicrosoftHybridCache(jsonSerializerContext: AppJsonSerializerContext.Default);
 // services.AddTenantPartitionedCache(_ => tenantAccessor.TenantId);
@@ -665,7 +665,7 @@ Both test projects enforce zero-dependency BCL `System.Reflection` architectural
 | **Production Line Coverage (Core)** | **99.50%** (1,601 / 1,609 lines, net10.0) | ≥ 95.0% | ✅ Certified |
 | **Production Line Coverage (Redis)** | **99.09%** (1,204 / 1,215 lines, net10.0) | ≥ 95.0% | ✅ Certified |
 | **Production Branch Coverage** | **96.65%** (Core) / **97.66%** (Redis) | ≥ 90.0% | ✅ Certified |
-| **Unit + Docker Redis Suite** | **434 tests (net10.0)** | 0 failures | ✅ Certified |
+| **Unit + Docker Redis Suite** | **383 test methods (440 discovered cases, net10.0) + AotSmokeTest** | 0 failures | ✅ Certified |
 | **Empirical Mutation Score (Core)** | **95.31%** (976 / 1,024 evaluated) | ≥ 95.0% (`break`) | ✅ Certified |
 | **Empirical Mutation Score (Redis)** | **95.89%** (653 / 681 evaluated) | ≥ 95.0% (`break`) | ✅ Certified |
 | **Combined Empirical Mutation Score** | **95.54%** (1,629 / 1,705 evaluated) | ≥ 95.0% (`break`) | ✅ Certified |

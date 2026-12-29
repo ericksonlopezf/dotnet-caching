@@ -60,7 +60,7 @@ public sealed class CustomCacheProvider : ICacheProvider
 var hybrid = new HybridCacheProvider(l1, l2);
 
 // After (v2.0.0): pass failOpenOnRemoval: true explicitly only if stale L2 tolerance is intended
-var hybridFailOpen = new HybridCacheProvider(l1, l2, failOpenOnRemoval: true, localPromotionDuration: TimeSpan.FromMinutes(1));
+var hybridFailOpen = new HybridCacheProvider(l1, l2, failOpenOnRemoval: true, defaultLocalPromotionDuration: TimeSpan.FromMinutes(1));
 ```
 
 ### 4. Telemetry PII Redaction (`BC-017`)
@@ -74,11 +74,11 @@ CacheDiagnostics.IncludeSensitiveKeyTags = true;
 ### 5. Reserved Redis Key Affixes & Option Bounds (`BC-012`, `BC-014`)
 
 - Do not pass user keys starting with `"tag:"` or ending with `":__lock"`, `":__tags"`, or `":__sliding"` to `RedisCacheProvider`.
-- Ensure `RedisCacheOptions.DefaultAbsoluteExpiration`, `LockTimeout`, `MaxLockWaitTime`, and `RetryDelay` are strictly positive (`<= 365` days) and `MaxRetries >= 0`.
+- Ensure `RedisCacheOptions.DefaultAbsoluteExpiration`, `LockTimeout`, and `LockRetryInterval` are strictly positive (`<= 3,650` days / `CacheEntryOptions.MaxAllowedDuration`), `RetryDelay` and `MaxLockWaitTime` are non-negative (`<= 3,650` days), and `MaxRetries >= 0`.
 
 ---
 
-## Adopting Microsoft `HybridCache` (`ADR-050`)
+## Adopting Microsoft `HybridCache` (`MicrosoftHybridCacheProvider`)
 
 v2.0.0 introduces `MicrosoftHybridCacheProvider` (wrapping `Microsoft.Extensions.Caching.Hybrid.HybridCache`) and `RedisDistributedCache` (`IBufferDistributedCache`) with full multi-tenant isolation and source-generated Native AOT serializer support:
 

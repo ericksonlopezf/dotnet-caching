@@ -20,7 +20,7 @@ Under `BC-015`, `TenantPartitionedCacheProvider` fails closed rather than fallin
 
 ### What is `MicrosoftHybridCacheProvider` vs. `HybridCacheProvider`?
 - `HybridCacheProvider`: Coordinates `EricksonLopez.Caching`'s `ICacheProvider` L1 + L2 tiers with `FailSafeMaxStale`, `DefaultLocalPromotionDuration` (30s), and `failOpenOnRemoval` control.
-- `MicrosoftHybridCacheProvider` (`ADR-050`): Wraps .NET 10 `Microsoft.Extensions.Caching.Hybrid.HybridCache` backed by `RedisDistributedCache` (`IBufferDistributedCache`) and `JsonTypeInfoHybridCacheSerializer<T>` for Native AOT.
+- `MicrosoftHybridCacheProvider`: Wraps .NET 10 `Microsoft.Extensions.Caching.Hybrid.HybridCache` backed by `RedisDistributedCache` (`IBufferDistributedCache`) and `JsonTypeInfoHybridCacheSerializer<T>` for Native AOT.
 
 ### Does the Showcase require a live Redis instance?
 **No.** Running `--all` executes `Levels 00–11` deterministically in memory using `MemoryCacheProvider`, `MicrosoftHybridCacheProvider`, and `FakeConnectionMultiplexer` option/guard verification with exit code `0`.
